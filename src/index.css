@@ -1,32 +1,100 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #3b82f6;
-  /* Blue Primary */
-  --color-primary-hover: #2563eb;
+  /* Primary Brand Purple (#9700B1) */
+  --color-brand-50: #FAF0FC;
+  --color-brand-100: #F3DDF8;
+  --color-brand-200: #E8B9F0;
+  --color-brand-500: #B52BCC;
+  --color-brand-600: #9700B1;
+  --color-brand-700: #79008F;
+  --color-brand-900: #430052;
+
+  /* Secondary Brand Gold (#D89012) */
+  --color-gold-50: #FFF9EC;
+  --color-gold-100: #FCECC9;
+  --color-gold-200: #F4D48D;
+  --color-gold-500: #D89012;
+  --color-gold-600: #B87608;
+  --color-gold-700: #925C05;
+
+  /* Semantic Brand Shortcuts */
+  --color-primary: #9700B1;
+  --color-primary-hover: #79008F;
+  --color-secondary: #D89012;
+  --color-secondary-hover: #B87608;
   --color-success: #10b981;
-  /* Emerald Success */
   --color-success-hover: #059669;
-  --color-background: #f8fafc;
-  --color-card: #ffffff;
-  --color-text: #0f172a;
-  --color-text-muted: #64748b;
-  --color-border: #e2e8f0;
+
+  /* Neutral Palette mapped cleanly to surface & ink tokens */
+  --color-background: #F8F7FA;
+  --color-card: #FFFFFF;
+  --color-text: #211D25;
+  --color-text-muted: #77717C;
+  --color-border: #EAE5ED;
+  --color-disabled: #F1EDF3;
+
+  --color-slate-50: #F8F7FA;
+  --color-slate-100: #F1EDF3;
+  --color-slate-200: #EAE5ED;
+  --color-slate-500: #77717C;
+  --color-slate-900: #211D25;
 }
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+    background-color: var(--color-background);
+    color: var(--color-text);
+    @apply font-sans antialiased;
+  }
+
+  input[type="text"],
+  input[type="number"],
+  input[type="email"],
+  input[type="password"],
+  input[type="tel"],
+  input[type="date"],
+  input[type="search"],
+  select,
+  textarea {
+    background-color: var(--color-card);
+    color: var(--color-text);
+    border-color: var(--color-border);
+  }
+
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    background-color: var(--color-disabled);
+    cursor: not-allowed;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: #9700B1;
   }
 }
 
-/* Premium Animations */
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-semibold shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-brand-600/30 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 rounded-xl font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:opacity-50;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gold-500 hover:bg-gold-600 text-slate-900 rounded-xl font-bold shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-gold-500/30 disabled:opacity-50;
+  }
+}
+
+/* Premium Subtle Animations */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
-
   to {
     opacity: 1;
     transform: translateY(0);
@@ -34,13 +102,13 @@
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out forwards;
+  animation: fadeIn 0.35s ease-out forwards;
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -49,16 +117,18 @@
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.6s ease-out forwards;
+  animation: fadeInUp 0.5s ease-out forwards;
 }
 
-/* Glassmorphism & Soft Shadows for Cards */
+/* Clean Surface Card */
 .glass-card {
-  @apply bg-white/80 backdrop-blur-md border border-white/20 shadow-sm rounded-2xl;
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  @apply shadow-sm rounded-2xl;
 }
 
 .premium-shadow {
-  box-shadow: 0 8px 30px -4px rgba(13, 148, 136, 0.15), 0 4px 10px -2px rgba(13, 148, 136, 0.1);
+  box-shadow: 0 8px 30px -4px rgba(151, 0, 177, 0.12), 0 4px 10px -2px rgba(151, 0, 177, 0.06);
 }
 
 @media print {

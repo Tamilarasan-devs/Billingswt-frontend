@@ -39,12 +39,12 @@ const DashboardLayout = () => {
         }
         const res = await getBusinessProfile();
         if (res?.data?.businessProfile?.businessName) {
-          document.title = `${res.data.businessProfile.businessName} | Uno Tech`;
+          document.title = `${res.data.businessProfile.businessName} | Fruition Innovix`;
         } else {
-          document.title = 'Uno Tech';
+          document.title = 'Fruition Innovix';
         }
       } catch (error) {
-        document.title = 'Uno Tech';
+        document.title = 'Fruition Innovix';
       }
     };
 

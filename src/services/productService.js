@@ -10,6 +10,11 @@ export const getProduct = async (id) => {
   return response.data;
 };
 
+export const getProductByBarcode = async (barcode) => {
+  const response = await api.get(`/products/barcode/${encodeURIComponent(barcode)}`);
+  return response.data;
+};
+
 export const createProduct = async (data) => {
   const response = await api.post('/products', data);
   return response.data;

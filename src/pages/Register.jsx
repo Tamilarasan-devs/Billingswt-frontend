@@ -48,10 +48,10 @@ const Register = () => {
   };
 
   return (
-    <div>
+    <div className='p-10'>
       <div className="mb-8">
         <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Create an account.</h2>
-        <p className="text-slate-500 text-sm mt-2 font-medium">Start managing your billing efficiently with Uno Tech.</p>
+        <p className="text-slate-500 text-sm mt-2 font-medium">Start managing your billing efficiently with Fruition Innovix.</p>
       </div>
 
       {error && (
@@ -73,7 +73,7 @@ const Register = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.fullName 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="John Doe"
             />
@@ -93,7 +93,7 @@ const Register = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.email 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="you@example.com"
             />
@@ -113,7 +113,7 @@ const Register = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.mobileNumber 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="+1 234 567 8900"
             />
@@ -133,7 +133,7 @@ const Register = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.password 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="••••••••"
             />
@@ -153,7 +153,7 @@ const Register = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.confirmPassword 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="••••••••"
             />
@@ -166,7 +166,7 @@ const Register = () => {
           <p className="text-xs text-slate-500 mb-2">Required for activation. Contact sales or support if you do not have an invitation key.</p>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <Key className="h-5 w-5 text-blue-500" />
+              <Key className="h-5 w-5 text-gold-500" />
             </div>
             <input
               {...register('licenseKey')}
@@ -174,7 +174,7 @@ const Register = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl font-mono text-sm uppercase transition-all duration-200 ${
                 errors.licenseKey 
                   ? 'border-red-300 bg-red-50/50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-blue-50/30 border-blue-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-blue-300 shadow-sm'
+                  : 'bg-gold-50/40 border-gold-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-gold-500 shadow-sm'
               }`}
               placeholder="TB-2026-XXXX-XXXX"
             />
@@ -185,7 +185,7 @@ const Register = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transform transition-all duration-200 hover:-translate-y-[1px] hover:shadow-lg mt-8"
+          className="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-600 disabled:opacity-50 disabled:cursor-not-allowed transform transition-all duration-200 hover:-translate-y-[1px] hover:shadow-lg mt-8"
         >
           {isSubmitting ? (
             <Loader2 className="animate-spin h-5 w-5" />
@@ -197,7 +197,7 @@ const Register = () => {
 
       <p className="mt-6 text-center text-sm text-slate-500">
         Already have an account?{' '}
-        <Link to="/login" className="font-medium text-blue-600 hover:text-blue-500">
+        <Link to="/login" className="font-semibold text-brand-600 hover:text-brand-700">
           Sign in
         </Link>
       </p>

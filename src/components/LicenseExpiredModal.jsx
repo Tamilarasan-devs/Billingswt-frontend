@@ -73,13 +73,13 @@ const LicenseExpiredModal = ({ isOpen, reason = "LICENSE_EXPIRED" }) => {
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <Key className="w-5 h-5 text-amber-500" />
+                  <Key className="w-5 h-5 text-gold-500" />
                 </div>
                 <input
                   type="text"
                   value={licenseKey}
                   onChange={(e) => setLicenseKey(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl font-mono uppercase font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                  className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl font-mono uppercase font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600 transition-all"
                   placeholder="TB-2026-XXXX-YYYY"
                 />
               </div>
@@ -88,7 +88,7 @@ const LicenseExpiredModal = ({ isOpen, reason = "LICENSE_EXPIRED" }) => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50 text-sm"
+              className="w-full py-3.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50 text-sm"
             >
               {submitting ? <RefreshCw className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
               Activate License & Resume Operation

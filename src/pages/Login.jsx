@@ -44,10 +44,10 @@ const Login = () => {
   };
 
   return (
-    <div>
+    <div className='p-10'>
       <div className="mb-8">
         <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Welcome back.</h2>
-        <p className="text-slate-500 text-sm mt-2 font-medium">Log in to your Uno Tech dashboard to continue.</p>
+        <p className="text-slate-500 text-sm mt-2 font-medium">Log in to your Fruition Innovix dashboard to continue.</p>
       </div>
 
       {error && (
@@ -69,7 +69,7 @@ const Login = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.email 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="you@example.com"
             />
@@ -89,7 +89,7 @@ const Login = () => {
               className={`block w-full pl-11 pr-4 py-3 border rounded-xl text-sm font-medium transition-all duration-200 ${
                 errors.password 
                   ? 'border-red-300 bg-red-50 text-red-900 placeholder-red-300 focus:ring-red-500/20 focus:border-red-500' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 hover:border-slate-300 shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:ring-4 focus:ring-brand-600/15 focus:border-brand-600 hover:border-slate-300 shadow-sm'
               }`}
               placeholder="••••••••"
             />
@@ -100,7 +100,7 @@ const Login = () => {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transform transition-all duration-200 hover:-translate-y-[1px] hover:shadow-lg mt-8"
+          className="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-600 disabled:opacity-50 disabled:cursor-not-allowed transform transition-all duration-200 hover:-translate-y-[1px] hover:shadow-lg mt-8"
         >
           {isSubmitting ? (
             <Loader2 className="animate-spin h-5 w-5" />
@@ -115,7 +115,7 @@ const Login = () => {
 
       <p className="mt-6 text-center text-sm text-slate-500">
         Don't have an account?{' '}
-        <Link to="/register" className="font-medium text-blue-600 hover:text-blue-500">
+        <Link to="/register" className="font-semibold text-brand-600 hover:text-brand-700">
           Sign up
         </Link>
       </p>

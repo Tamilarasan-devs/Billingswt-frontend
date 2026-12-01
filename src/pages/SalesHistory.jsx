@@ -1,20 +1,38 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { History, FileText, Eye, List, Grid, Download } from 'lucide-react';
-import { getInvoices } from '../services/billingService';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { History, FileText, Eye, List, Grid, Download, RotateCcw, AlertTriangle, ShieldCheck, X, CheckCircle2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getInvoices, cancelInvoice } from '../services/billingService';
 import InvoiceModal from '../components/InvoiceModal';
 
 const SalesHistory = () => {
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const limit = 10;
   const [viewMode, setViewMode] = useState('table'); // 'table' or 'grid'
 
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [cancellingInvoice, setCancellingInvoice] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Customer Return / Bill Cancellation');
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['invoices', page, limit],
     queryFn: () => getInvoices(page, limit),
     keepPreviousData: true,
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }) => cancelInvoice(id, { reason }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries(['invoices']);
+      queryClient.invalidateQueries(['dashboardStats']);
+      toast.success(res?.message || 'Invoice cancelled and Credit Note generated');
+      setCancellingInvoice(null);
+      setCancelReason('Customer Return / Bill Cancellation');
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || 'Failed to cancel invoice');
+    }
   });
 
   const invoices = data?.data?.invoices || [];
@@ -96,7 +114,7 @@ const SalesHistory = () => {
           <button
             onClick={handleExportCSV}
             disabled={isExporting || isLoading || invoices.length === 0}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 hover:text-blue-600 hover:border-blue-200 transition-all disabled:opacity-50 shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 hover:text-brand-600 hover:border-brand-200 transition-all disabled:opacity-50 shadow-sm"
           >
             <Download className="w-4 h-4" />
             <span className="hidden sm:inline">{isExporting ? 'Exporting...' : 'Export'}</span>
@@ -108,7 +126,7 @@ const SalesHistory = () => {
               aria-label="Table view"
               aria-pressed={viewMode === 'table'}
               className={`p-2 rounded-lg transition-all duration-300 ${
-                viewMode === 'table' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'
+                viewMode === 'table' ? 'bg-white shadow-sm text-brand-600' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               <List className="w-4 h-4" />
@@ -118,7 +136,7 @@ const SalesHistory = () => {
               aria-label="Card view"
               aria-pressed={viewMode === 'grid'}
               className={`p-2 rounded-lg transition-all duration-300 ${
-                viewMode === 'grid' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'
+                viewMode === 'grid' ? 'bg-white shadow-sm text-brand-600' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               <Grid className="w-4 h-4" />
@@ -166,6 +184,7 @@ const SalesHistory = () => {
                     <th className="px-6 py-4 font-semibold">Invoice No</th>
                     <th className="px-6 py-4 font-semibold">Date</th>
                     <th className="px-6 py-4 font-semibold">Customer</th>
+                    <th className="px-6 py-4 font-semibold">Status</th>
                     <th className="px-6 py-4 font-semibold">Products</th>
                     <th className="px-6 py-4 text-right font-semibold">Grand Total</th>
                     <th className="px-6 py-4 text-right font-semibold">Actions</th>
@@ -173,35 +192,79 @@ const SalesHistory = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100/80">
                   {invoices.map((invoice) => (
-                    <tr key={invoice.id} className="group hover:bg-blue-50/30 transition-all duration-300">
+                    <tr key={invoice.id} className="group hover:bg-brand-50/30 transition-all duration-300">
                       <td className="px-6 py-4">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100/80 text-slate-700 border border-slate-200/60 group-hover:bg-white group-hover:border-blue-200 group-hover:text-blue-700 transition-colors">
-                          {invoice.invoiceNumber}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100/80 text-slate-700 border border-slate-200/60 group-hover:bg-white group-hover:border-brand-200 group-hover:text-brand-700 transition-colors font-mono">
+                            {invoice.invoiceNumber}
+                          </span>
+                          {invoice.isGstInvoice && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              GST
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-slate-500 font-medium">{new Date(invoice.invoiceDate).toLocaleDateString()}</td>
                       <td className="px-6 py-4 font-bold text-slate-800 capitalize">{invoice.customerName}</td>
                       <td className="px-6 py-4">
+                        <div className="flex flex-col gap-1">
+                          {invoice.status === 'CANCELLED' ? (
+                            <span className="inline-flex items-center w-fit px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                              Cancelled
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center w-fit px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Completed
+                            </span>
+                          )}
+                          {invoice.status !== 'CANCELLED' && invoice.paymentStatus && invoice.paymentStatus !== 'PAID' && (
+                            <span className={`inline-flex items-center w-fit px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              invoice.paymentStatus === 'PARTIALLY_PAID'
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                            }`}>
+                              {invoice.paymentStatus} (Due ₹{parseFloat(invoice.outstandingAmount || 0).toFixed(0)})
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <span className="text-slate-600 font-medium truncate max-w-[200px]" title={getProductNames(invoice.items)}>
+                          <span className="text-slate-600 font-medium truncate max-w-[180px]" title={getProductNames(invoice.items)}>
                             {getProductNames(invoice.items)}
                           </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-50 text-brand-600 border border-brand-200 shrink-0">
                             x{invoice.totalQuantity}
                           </span>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-right font-black text-slate-900">
-                        ₹{parseFloat(invoice.grandTotal).toLocaleString()}
+                        <span className={invoice.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}>
+                          ₹{parseFloat(invoice.grandTotal).toLocaleString()}
+                        </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <button
-                          onClick={() => handleViewInvoice(invoice)}
-                          className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-sm hover:shadow-md transition-all duration-200 text-xs font-bold md:opacity-70 group-hover:opacity-100"
-                        >
-                          <Eye className="w-4 h-4" />
-                          View
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleViewInvoice(invoice)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-brand-600 hover:text-white hover:border-brand-600 shadow-sm hover:shadow-md transition-all duration-200 text-xs font-bold md:opacity-80 group-hover:opacity-100"
+                            title="View & Print"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            View
+                          </button>
+                          {invoice.status !== 'CANCELLED' && (
+                            <button
+                              onClick={() => setCancellingInvoice(invoice)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-rose-200 text-rose-600 rounded-xl hover:bg-rose-600 hover:text-white hover:border-rose-600 shadow-sm hover:shadow-md transition-all duration-200 text-xs font-bold md:opacity-70 group-hover:opacity-100"
+                              title="Cancel invoice & generate Credit Note"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Cancel
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -216,7 +279,7 @@ const SalesHistory = () => {
                   <div className="flex justify-between items-start mb-3">
                     <div>
                       <h3 className="font-bold text-slate-900 text-lg leading-tight line-clamp-1 capitalize">{invoice.customerName}</h3>
-                      <p className="text-xs font-bold text-blue-600 mt-1 uppercase tracking-wider">{invoice.invoiceNumber}</p>
+                      <p className="text-xs font-bold text-brand-600 mt-1 uppercase tracking-wider">{invoice.invoiceNumber}</p>
                     </div>
                     <span className="inline-flex items-center px-2 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 shrink-0">
                       {invoice.totalQuantity} items
@@ -245,7 +308,7 @@ const SalesHistory = () => {
                   <div className="mt-4 pt-4 border-t border-slate-50">
                     <button
                       onClick={() => handleViewInvoice(invoice)}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 bg-blue-50 text-blue-700 rounded-xl hover:bg-blue-100 transition-colors text-sm font-bold"
+                      className="w-full flex items-center justify-center gap-2 py-2.5 bg-brand-50 text-brand-700 rounded-xl hover:bg-brand-100 transition-colors text-sm font-bold"
                     >
                       <Eye className="w-4 h-4" />
                       View Invoice
@@ -288,6 +351,85 @@ const SalesHistory = () => {
         onClose={() => setSelectedInvoice(null)}
         invoice={selectedInvoice}
       />
+
+      {/* Cancellation & Credit Note Confirmation Modal */}
+      {cancellingInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-rose-50/50">
+              <div className="flex items-center gap-2.5 text-rose-700">
+                <AlertTriangle className="w-5 h-5 stroke-[2.5]" />
+                <h3 className="font-bold text-base">Cancel Invoice & Issue Credit Note</h3>
+              </div>
+              <button
+                onClick={() => setCancellingInvoice(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-sm text-slate-600">
+              <p>
+                Are you sure you want to cancel invoice{' '}
+                <strong className="text-slate-900 font-mono">{cancellingInvoice.invoiceNumber}</strong>?
+              </p>
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 text-xs space-y-1.5 text-slate-700">
+                <div className="flex justify-between">
+                  <span>Customer:</span>
+                  <span className="font-bold text-slate-900">{cancellingInvoice.customerName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Bill Amount:</span>
+                  <span className="font-bold text-slate-900">₹{parseFloat(cancellingInvoice.grandTotal).toLocaleString()}</span>
+                </div>
+                {cancellingInvoice.isGstInvoice && (
+                  <div className="flex justify-between text-emerald-700 font-semibold">
+                    <span>Tax Reversal:</span>
+                    <span>₹{parseFloat(cancellingInvoice.totalTaxAmount || 0).toLocaleString()}</span>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Reason for Cancellation
+                </label>
+                <input
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g., Customer return, billing error"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 outline-none"
+                />
+              </div>
+
+              <div className="text-xs text-slate-500 leading-relaxed bg-amber-50 p-3 rounded-xl border border-amber-200 text-amber-800">
+                <strong>Statutory Note:</strong> Cancelling will automatically generate an official Credit Note, reverse tax liabilities, and restore products to stock inventory.
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCancellingInvoice(null)}
+                disabled={cancelMutation.isPending}
+                className="px-4 py-2 border border-slate-200 text-slate-700 rounded-xl font-bold text-xs hover:bg-white"
+              >
+                Go Back
+              </button>
+              <button
+                type="button"
+                onClick={() => cancelMutation.mutate({ id: cancellingInvoice.id, reason: cancelReason })}
+                disabled={cancelMutation.isPending}
+                className="px-4 py-2 bg-rose-600 text-white rounded-xl font-bold text-xs hover:bg-rose-700 shadow-md flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {cancelMutation.isPending ? 'Processing...' : 'Confirm Cancellation'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

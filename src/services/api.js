@@ -1,8 +1,11 @@
 import axios from 'axios';
 
+const defaultBaseURL = import.meta.env.DEV 
+  ? 'http://localhost:8080/api' 
+  : 'https://billingswt-backend-1xx.onrender.com/api';
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://billingswt-backend-1xx.onrender.com/api',
-  // baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080/api',
+  baseURL: import.meta.env.VITE_API_URL || defaultBaseURL,
   headers: {
     'Content-Type': 'application/json',
   },

@@ -136,7 +136,7 @@ const ThermalReceipt = ({ invoice, items = [], dateString = null }) => {
           )}
           <div className="flex justify-between font-semibold mt-0.5">
             <span>Pay Mode:</span>
-            <span className="font-bold uppercase text-blue-900">{invoice.paymentMode || 'Cash'}</span>
+            <span className="font-bold uppercase text-slate-900">{invoice.paymentMode || 'Cash'}</span>
           </div>
         </div>
 

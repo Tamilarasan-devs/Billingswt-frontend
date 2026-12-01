@@ -18,6 +18,18 @@ import BarcodeGenerator from './pages/BarcodeGenerator';
 import BusinessProfile from './pages/BusinessProfile';
 import LicenseManager from './pages/LicenseManager';
 import AdminUsers from './pages/AdminUsers';
+import Customers from './pages/Customers';
+import CustomerDetail from './pages/CustomerDetail';
+import Suppliers from './pages/Suppliers';
+import SupplierDetail from './pages/SupplierDetail';
+import CustomerOutstanding from './pages/CustomerOutstanding';
+import SupplierOutstanding from './pages/SupplierOutstanding';
+import Purchases from './pages/Purchases';
+import PurchaseForm from './pages/PurchaseForm';
+import StockMovements from './pages/StockMovements';
+import DailySalesReport from './pages/DailySalesReport';
+import GstReports from './pages/GstReports';
+import InventoryReports from './pages/InventoryReports';
 
 // Protected Route Wrapper
 const ProtectedRoute = ({ children }) => {
@@ -43,6 +55,18 @@ function AppRoutes() {
         <Route path="/products" element={<Products />} />
         <Route path="/products/new" element={<ProductForm />} />
         <Route path="/products/edit/:id" element={<ProductForm />} />
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/customers/:id" element={<CustomerDetail />} />
+        <Route path="/suppliers" element={<Suppliers />} />
+        <Route path="/suppliers/:id" element={<SupplierDetail />} />
+        <Route path="/outstanding/customers" element={<CustomerOutstanding />} />
+        <Route path="/outstanding/suppliers" element={<SupplierOutstanding />} />
+        <Route path="/stock" element={<StockMovements />} />
+        <Route path="/purchases" element={<Purchases />} />
+        <Route path="/purchases/new" element={<PurchaseForm />} />
+        <Route path="/reports/daily" element={<DailySalesReport />} />
+        <Route path="/reports/gst" element={<GstReports />} />
+        <Route path="/reports/inventory" element={<InventoryReports />} />
         <Route path="/barcodes" element={<BarcodeGenerator />} />
         <Route path="/billing" element={<Billing />} />
         <Route path="/billing/new" element={<Billing />} /> {/* Both point to the POS */}

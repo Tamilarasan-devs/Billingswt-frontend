@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate, Link, useParams } from 'react-router-dom';
-import { Loader2, ArrowLeft, Scissors, Tag, Layers, Barcode as BarcodeIcon, RefreshCw } from 'lucide-react';
+import { Loader2, ArrowLeft, Scissors, Tag, Layers, Barcode as BarcodeIcon, RefreshCw, ShieldCheck, Percent } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createProduct, updateProduct, getProduct } from '../services/productService';
@@ -57,20 +57,40 @@ const COMMON_SIZES = [
   "Unstitched"
 ];
 
+export const GST_RATE_OPTIONS = [
+  { value: 0, label: '0% (Exempt / Khadi)' },
+  { value: 0.1, label: '0.1% (Special Export / Gemstones)' },
+  { value: 0.25, label: '0.25% (Rough Precious Stones)' },
+  { value: 1.5, label: '1.5% (Precious Stones)' },
+  { value: 3, label: '3% (Gold & Silver Jewellery)' },
+  { value: 5, label: '5% (Apparel / Fabric <= ₹1,000)' },
+  { value: 6, label: '6% (Special Composition)' },
+  { value: 12, label: '12% (Apparel / Fabric > ₹1,000)' },
+  { value: 18, label: '18% (Standard Textile / Synthetic)' },
+  { value: 28, label: '28% (Luxury & High-end Items)' },
+];
+
 const productSchema = z.object({
   productName: z.string().min(2, 'Product Name is required'),
   productCode: z.string().min(1, 'Product Code / SKU is required'),
-  barcode: z.string().optional(),
-  category: z.string().optional(),
-  subCategory: z.string().optional(),
-  color: z.string().optional(),
-  size: z.string().optional(),
-  fabricType: z.string().optional(),
+  sku: z.string().optional().nullable(),
+  barcode: z.string().optional().nullable(),
+  category: z.string().optional().nullable(),
+  subCategory: z.string().optional().nullable(),
+  color: z.string().optional().nullable(),
+  size: z.string().optional().nullable(),
+  fabricType: z.string().optional().nullable(),
   unit: z.string().default('Pcs'),
   purchasePrice: z.number({ invalid_type_error: "Must be a valid number" }).min(0, 'Purchase price cannot be negative').default(0),
   sellingPrice: z.number({ invalid_type_error: "Must be a valid number" }).min(0, 'Selling price cannot be negative'),
   stockQuantity: z.number({ invalid_type_error: "Must be a valid number" }).min(0, 'Stock quantity cannot be negative'),
-  description: z.string().optional(),
+  minimumStockLevel: z.number().min(0, 'Minimum stock cannot be negative').default(5),
+  reorderQuantity: z.number().min(0, 'Reorder quantity cannot be negative').default(10),
+  description: z.string().optional().nullable(),
+  // GST Fields
+  hsnCode: z.string().optional().nullable(),
+  gstRate: z.number().min(0).max(100).default(0),
+  taxInclusive: z.boolean().default(true),
 });
 
 const ProductForm = () => {
@@ -79,164 +99,216 @@ const ProductForm = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data: productData, isLoading: isFetching } = useQuery({
-    queryKey: ['product', id],
-    queryFn: () => getProduct(id),
-    enabled: isEditing,
-    onError: () => {
-      toast.error('Failed to load textile details');
-      navigate('/products');
-    }
-  });
-
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setValue,
-    watch,
-    formState: { errors }
-  } = useForm({
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm({
     resolver: zodResolver(productSchema),
     defaultValues: {
       productName: '',
       productCode: '',
+      sku: '',
       barcode: generateEanBarcode(),
-      category: 'Sarees & Ethnic Wear',
+      category: '',
       subCategory: '',
       color: '',
-      size: '',
+      size: 'Free Size',
       fabricType: '',
       unit: 'Pcs',
       purchasePrice: 0,
       sellingPrice: 0,
       stockQuantity: 10,
-      description: ''
+      minimumStockLevel: 5,
+      reorderQuantity: 10,
+      description: '',
+      hsnCode: '',
+      gstRate: 0,
+      taxInclusive: true,
     }
   });
 
+  const watchedSellingPrice = watch('sellingPrice') || 0;
+  const watchedGstRate = watch('gstRate') || 0;
+  const watchedTaxInclusive = watch('taxInclusive');
+
+  // Query product data when editing
+  const { data: productData, isLoading: isLoadingProduct } = useQuery({
+    queryKey: ['product', id],
+    queryFn: () => getProduct(id),
+    enabled: isEditing,
+  });
+
   useEffect(() => {
-    if (isEditing && productData?.data?.product) {
+    if (productData?.data?.product) {
       const p = productData.data.product;
       reset({
-        productName: p.productName || '',
-        productCode: p.productCode || '',
-        barcode: p.barcode || '',
-        category: p.category || 'Sarees & Ethnic Wear',
-        subCategory: p.subCategory || '',
-        color: p.color || '',
-        size: p.size || '',
-        fabricType: p.fabricType || '',
-        unit: p.unit || 'Pcs',
-        purchasePrice: Number(p.purchasePrice || 0),
-        sellingPrice: Number(p.sellingPrice || 0),
-        stockQuantity: Number(p.stockQuantity || 0),
-        description: p.description || '',
+        ...p,
+        sku: p.sku || p.productCode || '',
+        purchasePrice: parseFloat(p.purchasePrice || 0),
+        sellingPrice: parseFloat(p.sellingPrice || 0),
+        stockQuantity: parseFloat(p.stockQuantity || 0),
+        minimumStockLevel: parseFloat(p.minimumStockLevel ?? 5),
+        reorderQuantity: parseFloat(p.reorderQuantity ?? 10),
+        gstRate: parseFloat(p.gstRate || 0),
+        taxInclusive: p.taxInclusive !== undefined ? Boolean(p.taxInclusive) : true,
+        hsnCode: p.hsnCode || '',
       });
     }
-  }, [isEditing, productData, reset]);
+  }, [productData, reset]);
 
-  const mutation = useMutation({
-    mutationFn: (data) => isEditing ? updateProduct(id, data) : createProduct(data),
+  // Mutations
+  const createMutation = useMutation({
+    mutationFn: createProduct,
     onSuccess: () => {
-      queryClient.invalidateQueries(['products']);
-      toast.success(isEditing ? 'Textile item updated successfully' : 'Textile item added to catalog');
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
+      toast.success('Product created successfully');
       navigate('/products');
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || `Failed to ${isEditing ? 'update' : 'create'} item`);
+      toast.error(err.response?.data?.message || 'Failed to create product');
+    }
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: (data) => updateProduct(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['product', id] });
+      toast.success('Product updated successfully');
+      navigate('/products');
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || 'Failed to update product');
     }
   });
 
   const onSubmit = (data) => {
-    mutation.mutate(data);
+    if (isEditing) {
+      updateMutation.mutate(data);
+    } else {
+      createMutation.mutate(data);
+    }
   };
 
-  const isProcessing = mutation.isPending;
+  const handleRegenerateBarcode = () => {
+    setValue('barcode', generateEanBarcode(), { shouldDirty: true });
+    toast.success('New EAN-13 barcode code assigned');
+  };
 
-  if (isEditing && isFetching) {
+  // Live tax preview calculation
+  const sp = parseFloat(watchedSellingPrice) || 0;
+  const rate = parseFloat(watchedGstRate) || 0;
+  let previewTaxable = sp;
+  let previewTax = 0;
+  let previewFinal = sp;
+
+  if (rate > 0) {
+    if (watchedTaxInclusive) {
+      previewTaxable = Number((sp / (1 + (rate / 100))).toFixed(2));
+      previewTax = Number((sp - previewTaxable).toFixed(2));
+      previewFinal = sp;
+    } else {
+      previewTaxable = sp;
+      previewTax = Number((sp * (rate / 100)).toFixed(2));
+      previewFinal = Number((sp + previewTax).toFixed(2));
+    }
+  }
+
+  if (isLoadingProduct) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-emerald-700" />
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-fade-in pb-12">
+    <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link 
-          to="/products"
-          className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200 bg-white shadow-sm"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">{isEditing ? 'Edit textile catalog item' : 'New textile catalog item'}</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Enter fabric attributes, barcodes, and pricing for your inventory.</p>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Link
+            to="/products"
+            className="p-2 border border-slate-200 rounded-xl hover:bg-white text-slate-600 hover:text-slate-900 transition-colors shadow-sm"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              {isEditing ? 'Edit Textile Item' : 'New Product Registration'}
+            </h1>
+            <p className="text-slate-500 text-xs">
+              Manage product codes, barcode identifiers, GST classification, and retail rates.
+            </p>
+          </div>
         </div>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {/* Basic Identification */}
+        {/* Basic Identifiers */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-2 text-slate-900 font-semibold border-b border-slate-100 pb-3">
             <BarcodeIcon className="w-4 h-4 text-emerald-700" />
-            <span>Product identification & barcodes</span>
+            <span>Product identity & barcode</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Product Name <span className="text-rose-500">*</span>
               </label>
               <input
                 {...register('productName')}
                 type="text"
-                placeholder="e.g. Kanjivaram Pure Silk Wedding Saree"
-                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors font-medium"
+                placeholder="e.g. Kanchipuram Pure Zari Silk Saree"
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
               />
               {errors.productName && <p className="mt-1 text-xs text-rose-500">{errors.productName.message}</p>}
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Product Code / SKU <span className="text-rose-500">*</span>
+                Product Code <span className="text-rose-500">*</span>
               </label>
               <input
                 {...register('productCode')}
                 type="text"
-                placeholder="e.g. PRD-8821"
-                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
+                placeholder="e.g. SILK-KAN-001"
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
               />
               {errors.productCode && <p className="mt-1 text-xs text-rose-500">{errors.productCode.message}</p>}
             </div>
 
-            <div className="sm:col-span-2">
-              <div className="flex items-center justify-between mb-1.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                SKU (Stock Keeping Unit)
+              </label>
+              <input
+                {...register('sku')}
+                type="text"
+                placeholder="Defaults to Product Code if empty"
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
+              />
+            </div>
+
+            <div>
+              <div className="flex justify-between items-center mb-1.5">
                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  Barcode (Auto-Generated EAN-13)
+                  EAN-13 Barcode
                 </label>
                 <button
                   type="button"
-                  onClick={() => {
-                    const newCode = generateEanBarcode();
-                    setValue('barcode', newCode);
-                    toast.success('Generated new barcode: ' + newCode);
-                  }}
-                  className="text-emerald-700 hover:text-emerald-800 font-semibold text-xs flex items-center gap-1 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200 transition-colors shadow-sm"
+                  onClick={handleRegenerateBarcode}
+                  className="text-xs text-emerald-700 hover:text-emerald-800 font-medium flex items-center gap-1 hover:underline"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>Regenerate</span>
+                  <span>Generate New</span>
                 </button>
               </div>
               <div className="relative">
                 <input
                   {...register('barcode')}
                   type="text"
-                  readOnly
-                  className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-100/80 text-slate-900 font-mono text-base font-extrabold tracking-wider focus:outline-none transition-colors shadow-inner"
+                  placeholder="8901234567890"
+                  className="block w-full pl-3.5 pr-28 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 text-sm font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
                 />
                 <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none">
                   <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold tracking-normal font-sans">
@@ -350,6 +422,71 @@ const ProductForm = () => {
           </div>
         </div>
 
+        {/* GST & Statutory Tax Configuration (PHASE 3 ENHANCEMENT) */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2 text-slate-900 font-semibold">
+              <ShieldCheck className="w-4 h-4 text-emerald-700" />
+              <span>GST & Tax Configuration</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="taxInclusive"
+                {...register('taxInclusive')}
+                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
+              />
+              <label htmlFor="taxInclusive" className="text-xs font-bold text-slate-800 cursor-pointer">
+                Selling Price Includes Tax
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                HSN / SAC Code
+              </label>
+              <input
+                {...register('hsnCode')}
+                type="text"
+                placeholder="e.g. 5208 (Cotton) / 6204 (Suits)"
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">4 or 6 digit HSN classification code</p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Applicable GST Rate (%)
+              </label>
+              <select
+                {...register('gstRate', { valueAsNumber: true })}
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors"
+              >
+                {GST_RATE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Live Tax Calculation Summary Badge */}
+          {rate > 0 && sp > 0 && (
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-bold text-slate-800">Tax Breakdown ({rate}% GST): </span>
+                <span>Taxable Base: <strong>₹{previewTaxable.toFixed(2)}</strong></span>
+                <span className="mx-2">•</span>
+                <span>GST ({watchedTaxInclusive ? 'Included' : 'Added'}): <strong>₹{previewTax.toFixed(2)}</strong></span>
+              </div>
+              <div className="font-bold text-emerald-700 font-mono">
+                Final Retail Customer Price: ₹{previewFinal.toFixed(2)}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Pricing & Stock */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-2 text-slate-900 font-semibold border-b border-slate-100 pb-3">
@@ -405,10 +542,41 @@ const ProductForm = () => {
               <input
                 {...register('stockQuantity', { valueAsNumber: true })}
                 type="number"
+                step="0.01"
                 min="0"
                 className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors tabular-nums"
               />
               {errors.stockQuantity && <p className="mt-1 text-xs text-rose-500">{errors.stockQuantity.message}</p>}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Low Stock Alert Threshold
+              </label>
+              <input
+                {...register('minimumStockLevel', { valueAsNumber: true })}
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="5.00"
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors tabular-nums"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">Triggers low-stock warning badge</p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Suggested Reorder Qty
+              </label>
+              <input
+                {...register('reorderQuantity', { valueAsNumber: true })}
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="10.00"
+                className="block w-full px-3.5 py-2.5 border border-slate-200 rounded-xl bg-slate-50 text-slate-900 font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition-colors tabular-nums"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">Default qty suggested on inward purchases</p>
             </div>
           </div>
         </div>
@@ -423,16 +591,16 @@ const ProductForm = () => {
           </Link>
           <button
             type="submit"
-            disabled={isProcessing}
-            className="px-6 py-2.5 bg-emerald-700 text-white rounded-xl text-sm font-semibold hover:bg-emerald-800 transition-colors shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 min-w-[140px]"
+            disabled={createMutation.isPending || updateMutation.isPending}
+            className="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-sm font-bold shadow-md shadow-emerald-700/20 active:scale-95 disabled:opacity-50 transition-all"
           >
-            {isProcessing ? (
+            {createMutation.isPending || updateMutation.isPending ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving...</span>
+                <span>Saving Item...</span>
               </>
             ) : (
-              <span>{isEditing ? 'Save changes' : 'Add textile item'}</span>
+              <span>{isEditing ? 'Save Changes' : 'Register Product'}</span>
             )}
           </button>
         </div>

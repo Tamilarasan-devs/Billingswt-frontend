@@ -5,13 +5,17 @@ import {
   Search, Plus, Minus, Trash2, ShoppingCart, Loader2, Package, CheckCircle2, 
   ChevronDown, Barcode as BarcodeIcon, User, Phone, Calendar, Hash, Printer, 
   Save, CreditCard, Wallet, Smartphone, Building, MoreHorizontal, History, 
-  X, RotateCcw, FileText, Check
+  X, RotateCcw, FileText, Check, UserPlus, Users, ShieldCheck, MapPin, Eye, BookOpen
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getProducts } from '../services/productService';
+import { getProducts, getProductByBarcode } from '../services/productService';
 import { createInvoice } from '../services/billingService';
+import { searchCustomers, createCustomer } from '../services/customerService';
+import { getBusinessProfile } from '../services/businessService';
 import ThermalReceipt from '../components/ThermalReceipt';
+import InvoiceModal from '../components/InvoiceModal';
 import { saveOfflineInvoice } from '../utils/offlineSync';
+import { INDIAN_STATES } from './BusinessProfile';
 
 
 const PAYMENT_MODES = [
@@ -19,6 +23,7 @@ const PAYMENT_MODES = [
   { id: 'Card', label: 'Card', icon: CreditCard },
   { id: 'UPI', label: 'UPI', icon: Smartphone },
   { id: 'Net Banking', label: 'Net Banking', icon: Building },
+  { id: 'Credit', label: 'Credit', icon: BookOpen },
   { id: 'Others', label: 'Others', icon: MoreHorizontal },
 ];
 
@@ -27,10 +32,43 @@ const Billing = () => {
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
+  const customerContainerRef = useRef(null);
 
   // Form & Cart State
+  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+  const [selectedCustomerObj, setSelectedCustomerObj] = useState(null);
   const [customerName, setCustomerName] = useState('');
   const [customerMobile, setCustomerMobile] = useState('');
+  const [paidAmountInput, setPaidAmountInput] = useState(null);
+  const [dueDate, setDueDate] = useState('');
+  const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
+  const [debouncedCustomerQuery, setDebouncedCustomerQuery] = useState('');
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [quickCustomer, setQuickCustomer] = useState({ customerName: '', mobileNumber: '', address: '' });
+
+  // GST & Compliance State
+  const { data: profileData } = useQuery({
+    queryKey: ['business-profile'],
+    queryFn: getBusinessProfile,
+  });
+  const businessProfile = profileData?.data || {};
+
+  const [isGstInvoice, setIsGstInvoice] = useState(false);
+  const [placeOfSupply, setPlaceOfSupply] = useState('Karnataka');
+  const [buyerGstin, setBuyerGstin] = useState('');
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (businessProfile) {
+      if (businessProfile.isGstEnabled && businessProfile.gstRegistrationType === 'REGULAR') {
+        setIsGstInvoice(true);
+      }
+      if (businessProfile.state) {
+        setPlaceOfSupply(businessProfile.state);
+      }
+    }
+  }, [businessProfile.isGstEnabled, businessProfile.gstRegistrationType, businessProfile.state]);
+
   const [notes, setNotes] = useState('');
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [discount, setDiscount] = useState(0);
@@ -62,16 +100,73 @@ const Billing = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Close dropdown on outside click
+  // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(event.target)) {
         setIsDropdownOpen(false);
       }
+      if (customerContainerRef.current && !customerContainerRef.current.contains(event.target)) {
+        setIsCustomerDropdownOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Debounce customer search input (triggers on either name or phone typing)
+  useEffect(() => {
+    const activeQuery = customerMobile || customerName || '';
+    const handler = setTimeout(() => {
+      setDebouncedCustomerQuery(activeQuery);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [customerMobile, customerName]);
+
+  // Query customers for POS autocomplete
+  const { data: customerData } = useQuery({
+    queryKey: ['posCustomerSearch', debouncedCustomerQuery],
+    queryFn: () => searchCustomers(debouncedCustomerQuery),
+    enabled: isCustomerDropdownOpen && debouncedCustomerQuery.trim().length >= 1
+  });
+  const matchingCustomers = customerData?.data?.customers || [];
+
+  // Quick Add Customer Mutation
+  const quickCustomerMutation = useMutation({
+    mutationFn: createCustomer,
+    onSuccess: (res) => {
+      const created = res.data.customer;
+      setSelectedCustomerId(created.id);
+      setSelectedCustomerObj(created);
+      setCustomerName(created.customerName);
+      setCustomerMobile(created.mobileNumber);
+      setIsQuickAddOpen(false);
+      setIsCustomerDropdownOpen(false);
+      toast.success(`Customer ${created.customerName} saved and attached`);
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || 'Failed to create customer');
+    }
+  });
+
+  const handleSelectCustomer = (cust) => {
+    setSelectedCustomerId(cust.id);
+    setSelectedCustomerObj(cust);
+    setCustomerName(cust.customerName);
+    setCustomerMobile(cust.mobileNumber);
+    setIsCustomerDropdownOpen(false);
+    toast.success(`Selected customer: ${cust.customerName}`);
+  };
+
+  const handleSelectWalkIn = () => {
+    setSelectedCustomerId(null);
+    setSelectedCustomerObj(null);
+    setPaidAmountInput(null);
+    setDueDate('');
+    setCustomerName('Walk-in Customer');
+    setCustomerMobile('9999999999');
+    setIsCustomerDropdownOpen(false);
+  };
 
   // Debounce search
   useEffect(() => {
@@ -219,17 +314,43 @@ const Billing = () => {
       return;
     }
 
+    const effectivePaid = paidAmountInput !== null
+      ? Number(paidAmountInput)
+      : (paymentMode === 'Credit' ? 0 : totalAmount);
+
+    if (effectivePaid < 0 || effectivePaid > totalAmount) {
+      toast.error('Amount paid must be between ₹0 and Total Amount');
+      return;
+    }
+
+    const isCreditOrPartialDue = effectivePaid < totalAmount || paymentMode === 'Credit';
+    if (isCreditOrPartialDue && !selectedCustomerId) {
+      toast.error('Credit or partial-due sale requires selecting or adding a registered Customer first');
+      return;
+    }
+
     setShouldPrint(printAfterSave);
 
     const payload = {
+      customerId: selectedCustomerId || null,
       customerName: customerName.trim(),
       customerMobile: customerMobile.trim(),
       paymentMode,
+      paidAmount: Number(effectivePaid.toFixed(2)),
+      dueDate: dueDate || null,
+      idempotencyKey: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       discount: Number(discount || 0),
       notes: notes.trim(),
+      isGstInvoice,
+      placeOfSupply,
+      buyerGstin: buyerGstin.trim() || null,
       items: cart.map(item => ({
         productId: item.product.id,
-        quantity: Number(item.quantity)
+        quantity: Number(item.quantity),
+        unitPrice: parseFloat(item.product.sellingPrice),
+        hsnCode: item.product.hsnCode || null,
+        gstRate: parseFloat(item.product.gstRate || 0),
+        taxInclusive: item.product.taxInclusive !== undefined ? Boolean(item.product.taxInclusive) : true
       }))
     };
 
@@ -242,9 +363,13 @@ const Billing = () => {
       setNotes('');
       setCustomerName('');
       setCustomerMobile('');
+      setSelectedCustomerId(null);
+      setSelectedCustomerObj(null);
+      setPaidAmountInput(null);
+      setDueDate('');
       toast.success('Offline mode: Bill saved locally and will auto-sync when online.');
       if (printAfterSave) {
-        toast.success('Sending 4-inch bill to printer...');
+        toast.success('Sending bill to printer...');
         setTimeout(() => {
           window.print();
         }, 600);
@@ -276,6 +401,8 @@ const Billing = () => {
       } else if (e.key === 'Escape') {
         if (isDropdownOpen) {
           setIsDropdownOpen(false);
+        } else if (isCustomerDropdownOpen) {
+          setIsCustomerDropdownOpen(false);
         } else if (!isInput && cart.length > 0) {
           handleClearCart();
         }
@@ -284,13 +411,79 @@ const Billing = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [cart, customerName, customerMobile, paymentMode, discount, notes, isDropdownOpen]);
+  }, [cart, customerName, customerMobile, selectedCustomerId, paymentMode, discount, notes, isGstInvoice, placeOfSupply, buyerGstin, isDropdownOpen, isCustomerDropdownOpen]);
 
-  // Calculations
-  const subTotal = cart.reduce((acc, item) => acc + (parseFloat(item.product.sellingPrice) * item.quantity), 0);
+  // Calculations & Live GST Breakdown
+  const sellerState = businessProfile.state || 'Karnataka';
+  const isInterState = isGstInvoice && (sellerState.toLowerCase() !== placeOfSupply.toLowerCase());
+
+  let cartGross = 0;
+  let cartTaxable = 0;
+  let cartCgst = 0;
+  let cartSgst = 0;
+  let cartIgst = 0;
+  let cartTotalTax = 0;
+  let cartGrandTotal = 0;
+
   const totalItemsCount = cart.length;
   const totalQtyCount = cart.reduce((acc, item) => acc + item.quantity, 0);
-  const totalAmount = Math.max(0, subTotal - Number(discount || 0));
+
+  const lineGrossTotals = cart.map(item => {
+    const rate = parseFloat(item.product.sellingPrice) || 0;
+    const gross = Number((rate * item.quantity).toFixed(2));
+    cartGross += gross;
+    return gross;
+  });
+
+  const discountVal = Number(discount || 0);
+
+  cart.forEach((item, idx) => {
+    const gross = lineGrossTotals[idx];
+    const proratedDisc = cartGross > 0 ? Number((discountVal * (gross / cartGross)).toFixed(2)) : 0;
+    const netGross = Math.max(0, Number((gross - proratedDisc).toFixed(2)));
+
+    const itemGstRate = isGstInvoice ? parseFloat(item.product.gstRate || 0) : 0;
+    const isTaxInclusive = item.product.taxInclusive !== undefined ? Boolean(item.product.taxInclusive) : true;
+
+    let lineTaxable = netGross;
+    let lineTax = 0;
+    let lineTotal = netGross;
+
+    if (itemGstRate > 0) {
+      if (isTaxInclusive) {
+        lineTaxable = Number((netGross / (1 + (itemGstRate / 100))).toFixed(2));
+        lineTax = Number((netGross - lineTaxable).toFixed(2));
+        lineTotal = netGross;
+      } else {
+        lineTaxable = netGross;
+        lineTax = Number((lineTaxable * (itemGstRate / 100)).toFixed(2));
+        lineTotal = Number((lineTaxable + lineTax).toFixed(2));
+      }
+    }
+
+    let lineCgst = 0;
+    let lineSgst = 0;
+    let lineIgst = 0;
+
+    if (itemGstRate > 0) {
+      if (isInterState) {
+        lineIgst = lineTax;
+      } else {
+        lineCgst = Number((lineTax / 2).toFixed(2));
+        lineSgst = Number((lineTax - lineCgst).toFixed(2));
+      }
+    }
+
+    cartTaxable += lineTaxable;
+    cartCgst += lineCgst;
+    cartSgst += lineSgst;
+    cartIgst += lineIgst;
+    cartTotalTax += lineTax;
+    cartGrandTotal += lineTotal;
+  });
+
+  const subTotal = cartGross;
+  const totalAmount = isGstInvoice ? Number(cartGrandTotal.toFixed(2)) : Math.max(0, cartGross - discountVal);
 
   if (isSuccess && createdInvoice) {
     return (
@@ -337,12 +530,21 @@ const Billing = () => {
               Invoice No: <span className="font-mono font-bold text-slate-900 bg-slate-100 px-3 py-1 rounded-md ml-1">{createdInvoice.invoiceNumber}</span>
             </p>
 
-            <div className="bg-blue-50/50 p-4 rounded-2xl border border-blue-100/80 mb-6 w-full text-left text-xs text-blue-900 font-medium leading-relaxed">
+            <div className="bg-brand-50/70 p-4 rounded-2xl border border-brand-200/80 mb-6 w-full text-left text-xs text-brand-900 font-medium leading-relaxed">
               <strong>🖨️ 4-Inch Thermal POS Bill Ready:</strong> The printer layout on the right is calibrated specifically for a standard 4-inch (100mm) thermal receipt roll. Its length adjusts dynamically according to the number of products listed.
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 w-full justify-center mb-4">
+            <div className="flex flex-col sm:flex-row gap-3 w-full justify-center mb-3">
               <button
+                type="button"
+                onClick={() => setIsInvoiceModalOpen(true)}
+                className="flex-1 py-3.5 bg-brand-600 text-white rounded-xl font-bold hover:bg-brand-700 transition-all flex items-center justify-center gap-2 shadow-md shadow-brand-600/20 text-sm"
+              >
+                <FileText className="w-4 h-4 stroke-[2.5]" />
+                <span>A4 Tax Invoice & Options</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   window.print();
                 }}
@@ -351,23 +553,24 @@ const Billing = () => {
                 <Printer className="w-4 h-4 stroke-[2.5]" />
                 <span>Print 4-Inch Bill</span>
               </button>
-              <button
-                onClick={() => {
-                  setIsSuccess(false);
-                  setCreatedInvoice(null);
-                  setCart([]);
-                  setDiscount(0);
-                  setNotes('');
-                  setCustomerName('');
-                  setCustomerMobile('');
-                  setSearch('');
-                }}
-                className="flex-1 py-3.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 text-sm"
-              >
-                <Plus className="w-5 h-5 stroke-[2.5]" />
-                <span>New Bill (F8/F9)</span>
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsSuccess(false);
+                setCreatedInvoice(null);
+                setCart([]);
+                setDiscount(0);
+                setNotes('');
+                setCustomerName('');
+                setCustomerMobile('');
+                setSearch('');
+              }}
+              className="w-full py-3.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 text-sm mb-3"
+            >
+              <Plus className="w-5 h-5 stroke-[2.5]" />
+              <span>New Bill (F8/F9)</span>
+            </button>
             <Link
               to="/sales"
               className="w-full py-3 border border-slate-200 bg-slate-50 text-slate-700 rounded-xl font-bold hover:bg-slate-100/80 transition-colors text-xs block text-center"
@@ -379,13 +582,20 @@ const Billing = () => {
           {/* Right: 4-Inch Thermal POS Bill Preview */}
           <div className="lg:col-span-6 flex flex-col items-center">
             <div className="text-xs font-black text-slate-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-              <Printer className="w-4 h-4 text-blue-600" />
+              <Printer className="w-4 h-4 text-brand-600" />
               <span>4-Inch Thermal Receipt (Live Printer Preview)</span>
             </div>
 
             <ThermalReceipt invoice={createdInvoice} items={cart} dateString={currentDate} />
           </div>
         </div>
+
+        {/* Modal for A4 Tax Invoice and Switchable Print */}
+        <InvoiceModal
+          isOpen={isInvoiceModalOpen}
+          onClose={() => setIsInvoiceModalOpen(false)}
+          invoice={createdInvoice}
+        />
       </div>
     );
   }
@@ -395,7 +605,7 @@ const Billing = () => {
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md">
+          <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md shadow-brand-600/20">
             <ShoppingCart className="w-5 h-5" />
           </div>
           <div>
@@ -426,35 +636,75 @@ const Billing = () => {
         </div>
       </div>
 
-      {/* Customer & Bill Details Card (White Top Banner) */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm">
+      {/* Customer & Bill Details Card (White Top Banner with Autocomplete) */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm relative" ref={customerContainerRef}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-center divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
           
-          {/* Customer Name */}
-          <div className="flex flex-col pr-2">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-              <User className="w-3 h-3 text-blue-600" /> Customer Name <span className="text-rose-500">*</span>
-            </span>
+          {/* Customer Name with Autocomplete */}
+          <div className="flex flex-col pr-2 relative">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                <User className="w-3 h-3 text-brand-600" /> Customer Name <span className="text-rose-500">*</span>
+              </span>
+              {selectedCustomerId ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200">
+                  Linked Customer
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCustomerId(null)}
+                    className="hover:text-rose-600"
+                    title="Unlink Customer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSelectWalkIn}
+                  className="text-[10px] text-brand-600 hover:text-brand-700 font-bold hover:underline"
+                >
+                  Walk-in
+                </button>
+              )}
+            </div>
             <input
               type="text"
               required
               value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Enter customer name *"
-              className="font-bold text-slate-900 text-sm bg-transparent border-0 border-b border-slate-300 focus:border-blue-600 focus:ring-0 px-0 py-1 transition-colors placeholder-slate-400 font-medium"
+              onFocus={() => setIsCustomerDropdownOpen(true)}
+              onChange={(e) => {
+                setCustomerName(e.target.value);
+                setIsCustomerDropdownOpen(true);
+              }}
+              placeholder="Search or enter name *"
+              className="font-bold text-slate-900 text-sm bg-transparent border-0 border-b border-slate-300 focus:border-brand-600 focus:ring-0 px-0 py-1 transition-colors placeholder-slate-400 font-medium"
             />
           </div>
 
-          {/* Mobile Number */}
-          <div className="flex flex-col sm:pl-4 sm:pr-2 pt-3 sm:pt-0">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-              <Phone className="w-3 h-3 text-emerald-600" /> Phone Number <span className="text-rose-500">*</span>
-            </span>
+          {/* Mobile Number with Autocomplete */}
+          <div className="flex flex-col sm:pl-4 sm:pr-2 pt-3 sm:pt-0 relative">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                <Phone className="w-3 h-3 text-emerald-600" /> Phone Number <span className="text-rose-500">*</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsQuickAddOpen(true)}
+                className="text-[10px] text-emerald-600 hover:text-emerald-800 font-bold hover:underline flex items-center gap-0.5"
+              >
+                <Plus className="w-2.5 h-2.5" /> New
+              </button>
+            </div>
             <input
               type="text"
               required
               value={customerMobile}
-              onChange={(e) => setCustomerMobile(e.target.value)}
+              onFocus={() => setIsCustomerDropdownOpen(true)}
+              onChange={(e) => {
+                setCustomerMobile(e.target.value);
+                setIsCustomerDropdownOpen(true);
+              }}
               placeholder="Enter phone number *"
               className="font-mono text-slate-900 text-sm bg-transparent border-0 border-b border-slate-300 focus:border-emerald-600 focus:ring-0 px-0 py-1 transition-colors placeholder-slate-400"
             />
@@ -473,17 +723,164 @@ const Billing = () => {
           {/* Bill No indicator */}
           <div className="flex flex-col sm:pl-4 pt-3 sm:pt-0">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
-              <Hash className="w-3 h-3 text-purple-600" /> Bill No.
+              <Hash className="w-3 h-3 text-brand-600" /> Bill No.
             </span>
             <div className="flex items-center gap-1.5 py-0.5">
-              <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-mono font-bold text-xs border border-blue-100">
-                TXB-AUTO
+              <span className={`px-2.5 py-1 rounded-lg font-mono font-bold text-xs border ${
+                isGstInvoice ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-brand-50 text-brand-700 border-brand-200'
+              }`}>
+                {isGstInvoice ? (businessProfile.gstInvoicePrefix || 'GST') : 'TXB'}-AUTO
               </span>
               <span className="text-[11px] text-slate-400 font-medium">Assigned on save</span>
             </div>
           </div>
 
         </div>
+
+        {/* GST & Statutory Controls Strip */}
+        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isGstInvoice}
+                onChange={(e) => setIsGstInvoice(e.target.checked)}
+                className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300"
+              />
+              <span className="font-bold text-slate-800 flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
+                GST Tax Invoice
+              </span>
+            </label>
+
+            {isGstInvoice && (
+              <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] border ${
+                isInterState 
+                  ? 'bg-amber-50 text-amber-700 border-amber-200' 
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}>
+                {isInterState ? 'Inter-state (IGST Applicable)' : 'Intra-state (CGST + SGST Split)'}
+              </span>
+            )}
+          </div>
+
+          {isGstInvoice && (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                <span className="text-slate-500 font-medium">Place of Supply:</span>
+                <select
+                  value={placeOfSupply}
+                  onChange={(e) => setPlaceOfSupply(e.target.value)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:ring-1 focus:ring-brand-600"
+                >
+                  {INDIAN_STATES.map((s) => (
+                    <option key={s.code} value={s.name}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500 font-medium">Buyer GSTIN:</span>
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={buyerGstin}
+                  onChange={(e) => setBuyerGstin(e.target.value.toUpperCase())}
+                  placeholder="Optional B2B GSTIN"
+                  className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono font-bold text-slate-800 bg-slate-50 focus:outline-none focus:ring-1 focus:ring-brand-600 uppercase w-36"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Customer Autocomplete Dropdown Menu */}
+        {isCustomerDropdownOpen && (
+          <div className="absolute left-4 right-4 top-full mt-2 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 p-2 max-h-72 overflow-y-auto animate-in fade-in zoom-in-95 duration-100">
+            <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-100 text-xs font-bold text-slate-400 uppercase">
+              <span>Customer Autocomplete</span>
+              <button
+                type="button"
+                onClick={() => setIsCustomerDropdownOpen(false)}
+                className="hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-1 space-y-1">
+              {/* Quick Options */}
+              <div className="grid grid-cols-2 gap-1.5 mb-2">
+                <button
+                  type="button"
+                  onClick={handleSelectWalkIn}
+                  className="flex items-center gap-2 p-2 rounded-xl text-left hover:bg-brand-50 text-slate-700 text-xs font-semibold border border-dashed border-slate-200 hover:border-brand-300 transition-colors"
+                >
+                  <Users className="w-4 h-4 text-brand-600" />
+                  <div>
+                    <div className="font-bold text-slate-900">Walk-in Customer</div>
+                    <div className="text-[10px] text-slate-400">9999999999</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCustomerDropdownOpen(false);
+                    setQuickCustomer({
+                      customerName: customerName.trim(),
+                      mobileNumber: customerMobile.trim(),
+                      address: ''
+                    });
+                    setIsQuickAddOpen(true);
+                  }}
+                  className="flex items-center gap-2 p-2 rounded-xl text-left hover:bg-emerald-50 text-slate-700 text-xs font-semibold border border-dashed border-slate-200 hover:border-emerald-300 transition-colors"
+                >
+                  <UserPlus className="w-4 h-4 text-emerald-600" />
+                  <div>
+                    <div className="font-bold text-slate-900">+ Add New Customer</div>
+                    <div className="text-[10px] text-slate-400">Save to customer records</div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Matching Customers List */}
+              {matchingCustomers.length > 0 ? (
+                matchingCustomers.map((cust) => (
+                  <button
+                    key={cust.id}
+                    type="button"
+                    onClick={() => handleSelectCustomer(cust)}
+                    className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 text-left transition-colors text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 font-bold flex items-center justify-center">
+                        {cust.customerName.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="font-bold text-slate-900">{cust.customerName}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">{cust.mobileNumber}</div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-slate-400 text-[10px]">Total Purchases</div>
+                      <div className="font-bold text-slate-800 font-mono">
+                        ₹{parseFloat(cust.totalPurchases || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <div className="py-4 text-center text-slate-400 text-xs">
+                  {debouncedCustomerQuery.trim() ? 'No existing customers match this query.' : 'Type name or phone number to search customers.'}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main Grid: Left Cart / Right Summary */}
@@ -496,7 +893,7 @@ const Billing = () => {
           <div className="bg-white border border-slate-200/80 rounded-2xl p-3 shadow-sm flex flex-col sm:flex-row items-center gap-3">
             <div className="relative flex-1 w-full" ref={searchContainerRef}>
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <BarcodeIcon className="h-5 w-5 text-blue-600" />
+                <BarcodeIcon className="h-5 w-5 text-brand-600" />
               </div>
               <input
                 ref={searchInputRef}
@@ -508,7 +905,33 @@ const Billing = () => {
                   setSearch(e.target.value);
                   setIsDropdownOpen(true);
                 }}
-                className="block w-full pl-11 pr-10 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70 text-slate-900 placeholder-slate-400 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:bg-white transition-all"
+                onKeyDown={async (e) => {
+                  if (e.key === 'Enter' && search.trim()) {
+                    e.preventDefault();
+                    const trimmed = search.trim();
+                    const exactMatch = searchResults.find(p => 
+                      p.barcode === trimmed || p.productCode === trimmed || (p.sku && p.sku === trimmed)
+                    );
+                    if (exactMatch) {
+                      handleAddToCart(exactMatch);
+                      return;
+                    }
+                    try {
+                      const res = await getProductByBarcode(trimmed);
+                      if (res?.data?.product) {
+                        handleAddToCart(res.data.product);
+                        return;
+                      }
+                    } catch {
+                      if (searchResults.length === 1) {
+                        handleAddToCart(searchResults[0]);
+                      } else {
+                        toast.error(`Barcode / SKU "${trimmed}" not found in inventory`);
+                      }
+                    }
+                  }
+                }}
+                className="block w-full pl-11 pr-10 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70 text-slate-900 placeholder-slate-400 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600 focus:bg-white transition-all"
                 placeholder="Scan Barcode or Search Product (Name, SKU, Fabric, Color)... [Ctrl+F]"
               />
               <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
@@ -524,7 +947,7 @@ const Billing = () => {
                 <div className="absolute z-50 left-0 right-0 top-full mt-2 bg-white rounded-2xl border border-slate-200 shadow-2xl max-h-80 overflow-y-auto divide-y divide-slate-100">
                   {isSearching ? (
                     <div className="p-6 text-center text-slate-500 flex items-center justify-center gap-2 text-sm">
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
                       <span>Searching inventory...</span>
                     </div>
                   ) : searchResults.length > 0 ? (
@@ -534,10 +957,10 @@ const Billing = () => {
                         type="button"
                         onClick={() => handleAddToCart(product)}
                         disabled={Number(product.stockQuantity) <= 0 && product.itemType !== 'Service'}
-                        className="w-full text-left p-3 hover:bg-blue-50/50 transition-colors flex items-center justify-between disabled:opacity-50 disabled:cursor-not-allowed group"
+                        className="w-full text-left p-3 hover:bg-brand-50/50 transition-colors flex items-center justify-between disabled:opacity-50 disabled:cursor-not-allowed group"
                       >
                         <div className="flex flex-col min-w-0 pr-4">
-                          <div className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors text-sm flex items-center gap-2 flex-wrap">
+                          <div className="font-bold text-slate-900 group-hover:text-brand-600 transition-colors text-sm flex items-center gap-2 flex-wrap">
                             <span>{product.productName}</span>
                             <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
                               {product.productCode}
@@ -557,8 +980,8 @@ const Billing = () => {
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-base font-extrabold text-blue-600">₹{parseFloat(product.sellingPrice).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                          <div className="text-[10px] font-bold text-slate-400 uppercase group-hover:text-blue-700 mt-0.5">
+                          <span className="text-base font-extrabold text-brand-600">₹{parseFloat(product.sellingPrice).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                          <div className="text-[10px] font-bold text-slate-400 uppercase group-hover:text-brand-700 mt-0.5">
                             + Select Item
                           </div>
                         </div>
@@ -578,7 +1001,7 @@ const Billing = () => {
             <Link
               to="/products/new"
               target="_blank"
-              className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 text-white rounded-xl font-bold text-xs hover:bg-blue-700 transition-all shadow-sm flex items-center justify-center gap-1.5 shrink-0"
+              className="w-full sm:w-auto px-4 py-2.5 bg-brand-600 text-white rounded-xl font-bold text-xs hover:bg-brand-700 transition-all shadow-sm shadow-brand-600/20 flex items-center justify-center gap-1.5 shrink-0"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>Add Product</span>
@@ -673,7 +1096,7 @@ const Billing = () => {
                           <td className="p-3 text-right font-mono text-slate-800 font-bold tabular-nums">
                             ₹{itemRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
-                          <td className="p-3 text-right font-mono font-black text-blue-600 tabular-nums text-base">
+                          <td className="p-3 text-right font-mono font-black text-brand-600 tabular-nums text-base">
                             ₹{itemAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                           <td className="p-3 pr-4 text-center">
@@ -719,7 +1142,7 @@ const Billing = () => {
                         {/* Header: Item Index + Name + Delete Action */}
                         <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                           <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                            <span className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 text-xs font-mono font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            <span className="w-6 h-6 rounded-lg bg-brand-50 text-brand-600 text-xs font-mono font-bold flex items-center justify-center shrink-0 mt-0.5">
                               {idx + 1}
                             </span>
                             <div className="min-w-0 flex-1">
@@ -806,7 +1229,7 @@ const Billing = () => {
 
                           <div className="text-right flex flex-col items-end justify-center">
                             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Amount</span>
-                            <span className="text-lg font-mono font-black text-blue-600 tabular-nums tracking-tight">
+                            <span className="text-lg font-mono font-black text-brand-600 tabular-nums tracking-tight">
                               ₹{itemAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
@@ -830,7 +1253,7 @@ const Billing = () => {
                 <span>Clear Cart</span>
               </button>
               <span className="text-xs font-bold text-slate-500">
-                Cart count: <span className="text-blue-600">{cart.length} unique items</span>
+                Cart count: <span className="text-brand-600">{cart.length} unique items</span>
               </span>
             </div>
           </div>
@@ -841,7 +1264,7 @@ const Billing = () => {
             {/* Customer Notes */}
             <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex flex-col">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-blue-600" />
+                <FileText className="w-3.5 h-3.5 text-brand-600" />
                 <span>Customer / Bill Notes</span>
               </label>
               <textarea
@@ -849,7 +1272,7 @@ const Billing = () => {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Add notes, warranty terms, or tailor adjustment specifications..."
-                className="block w-full flex-1 px-3 py-2 border border-slate-200 rounded-xl bg-slate-50/60 text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-none"
+                className="block w-full flex-1 px-3 py-2 border border-slate-200 rounded-xl bg-slate-50/60 text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600 resize-none"
               />
             </div>
 
@@ -858,7 +1281,7 @@ const Billing = () => {
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
                 Payment Mode
               </label>
-              <div className="grid grid-cols-5 gap-2 flex-1 items-center">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 flex-1 items-center">
                 {PAYMENT_MODES.map((mode) => {
                   const IconComp = mode.icon;
                   const isActive = paymentMode === mode.id;
@@ -866,14 +1289,19 @@ const Billing = () => {
                     <button
                       key={mode.id}
                       type="button"
-                      onClick={() => setPaymentMode(mode.id)}
+                      onClick={() => {
+                        setPaymentMode(mode.id);
+                        setPaidAmountInput(mode.id === 'Credit' ? 0 : null);
+                      }}
                       className={`h-full flex flex-col items-center justify-center p-2 rounded-xl border-2 transition-all gap-1 text-center ${
                         isActive
-                          ? 'border-blue-600 bg-blue-50/70 text-blue-700 font-bold shadow-sm'
+                          ? mode.id === 'Credit'
+                            ? 'border-gold-500 bg-gold-50 text-gold-700 font-bold shadow-sm'
+                            : 'border-brand-600 bg-brand-50/70 text-brand-700 font-bold shadow-sm'
                           : 'border-slate-200/80 bg-slate-50/40 text-slate-600 font-medium hover:border-slate-300 hover:bg-slate-100/50'
                       }`}
                     >
-                      <IconComp className={`w-4 h-4 ${isActive ? 'text-blue-600 stroke-[2.5]' : 'text-slate-500'}`} />
+                      <IconComp className={`w-4 h-4 ${isActive ? (mode.id === 'Credit' ? 'text-gold-600' : 'text-brand-600 stroke-[2.5]') : 'text-slate-500'}`} />
                       <span className="text-[11px] leading-tight">{mode.label}</span>
                     </button>
                   );
@@ -923,21 +1351,121 @@ const Billing = () => {
                   value={discount === 0 ? '' : discount}
                   onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
-                  className="block w-full text-right px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-mono font-bold text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 tabular-nums"
+                  className="block w-full text-right px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-mono font-bold text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600 tabular-nums"
                 />
               </div>
             </div>
 
-            {/* Total Amount (Big Blue Display) */}
-            <div className="pt-5 border-t-2 border-dashed border-slate-200 flex justify-between items-center bg-blue-50/40 p-4 rounded-2xl border border-blue-100 mt-2">
+            {/* GST Tax Breakdown if GST Invoice */}
+            {isGstInvoice && cartTotalTax > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs bg-slate-50/60 p-2.5 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center text-slate-500">
+                  <span>Taxable Base</span>
+                  <span className="font-mono font-bold text-slate-700">
+                    ₹ {cartTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                {isInterState ? (
+                  <div className="flex justify-between items-center text-amber-700">
+                    <span>IGST</span>
+                    <span className="font-mono font-bold">
+                      ₹ {cartIgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex justify-between items-center text-emerald-700">
+                      <span>CGST</span>
+                      <span className="font-mono font-bold">
+                        ₹ {cartCgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-emerald-700">
+                      <span>SGST</span>
+                      <span className="font-mono font-bold">
+                        ₹ {cartSgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between items-center font-bold text-slate-800 pt-1 border-t border-slate-200/60">
+                  <span>Total Tax</span>
+                  <span className="font-mono text-brand-700">
+                    ₹ {cartTotalTax.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Total Amount Display */}
+            <div className="pt-5 border-t-2 border-dashed border-slate-200 flex justify-between items-center bg-brand-50/50 p-4 rounded-2xl border border-brand-200 border-l-4 border-l-gold-500 mt-2">
               <div>
-                <span className="text-xs font-black uppercase text-blue-800 block tracking-wider">Total Amount</span>
+                <span className="text-xs font-black uppercase text-brand-900 block tracking-wider">Total Amount</span>
                 <span className="text-[11px] text-slate-500 font-medium">Inclusive of all taxes & rates</span>
               </div>
-              <span className="text-3xl font-black text-blue-600 font-mono tracking-tight tabular-nums">
+              <span className="text-3xl font-black text-brand-600 font-mono tracking-tight tabular-nums">
                 ₹ {totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
+
+            {/* Credit / Partial Payment Khata Box */}
+            {(selectedCustomerId || paymentMode === 'Credit') && (
+              <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-700 uppercase tracking-wider">Paid Now (₹)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max={totalAmount}
+                    value={paidAmountInput === null ? totalAmount : paidAmountInput}
+                    onChange={(e) => setPaidAmountInput(e.target.value === '' ? 0 : parseFloat(e.target.value))}
+                    className="w-28 text-right px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-bold text-emerald-700"
+                  />
+                </div>
+                {(() => {
+                  const paidVal = paidAmountInput !== null ? Number(paidAmountInput || 0) : (paymentMode === 'Credit' ? 0 : totalAmount);
+                  const dueVal = Math.max(0, Number((totalAmount - paidVal).toFixed(2)));
+                  const payStat = dueVal === 0 ? 'PAID' : (paidVal > 0 ? 'PARTIALLY_PAID' : 'DUE');
+                  return (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 font-semibold">Khata Due:</span>
+                        <div className="flex items-center gap-2">
+                          <span className={`font-mono font-black ${dueVal > 0 ? 'text-rose-600' : 'text-slate-600'}`}>
+                            ₹ {dueVal.toFixed(2)}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            payStat === 'PAID' ? 'bg-emerald-100 text-emerald-700' :
+                            payStat === 'PARTIALLY_PAID' ? 'bg-amber-100 text-amber-700' :
+                            'bg-rose-100 text-rose-700'
+                          }`}>{payStat}</span>
+                        </div>
+                      </div>
+                      {dueVal > 0 && (
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="text-slate-500">Due Date (Optional):</span>
+                          <input
+                            type="date"
+                            value={dueDate}
+                            onChange={(e) => setDueDate(e.target.value)}
+                            className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px]"
+                          />
+                        </div>
+                      )}
+                      {selectedCustomerObj && (
+                        <div className="pt-1 border-t border-slate-200/80 flex justify-between text-[11px] text-slate-500">
+                          <span>Prev. Khata Due: ₹{Number(selectedCustomerObj.outstandingBalance || 0).toFixed(2)}</span>
+                          {selectedCustomerObj.creditLimit !== null && selectedCustomerObj.creditLimit !== undefined && (
+                            <span>Limit: ₹{Number(selectedCustomerObj.creditLimit).toFixed(0)}</span>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           {/* Action Buttons */}
@@ -946,7 +1474,7 @@ const Billing = () => {
               type="button"
               onClick={() => handleSaveInvoice(true)}
               disabled={cart.length === 0 || createMutation.isPending}
-              className="w-full py-3.5 bg-blue-600 text-white rounded-xl font-bold text-base hover:bg-blue-700 transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 disabled:opacity-40 disabled:pointer-events-none group"
+              className="w-full py-3.5 bg-brand-600 text-white rounded-xl font-bold text-base hover:bg-brand-700 transition-all shadow-md shadow-brand-600/20 hover:shadow-lg flex items-center justify-center gap-2.5 disabled:opacity-40 disabled:pointer-events-none group"
               title="Shortcut: F9"
             >
               {createMutation.isPending && shouldPrint ? (
@@ -961,13 +1489,13 @@ const Billing = () => {
               type="button"
               onClick={() => handleSaveInvoice(false)}
               disabled={cart.length === 0 || createMutation.isPending}
-              className="w-full py-3 bg-slate-100 border border-slate-200 text-slate-800 rounded-xl font-bold text-sm hover:bg-slate-200/80 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none shadow-sm"
+              className="w-full py-3 bg-brand-50 border border-brand-200 text-brand-700 rounded-xl font-bold text-sm hover:bg-brand-100 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none shadow-sm"
               title="Shortcut: F8"
             >
               {createMutation.isPending && !shouldPrint ? (
-                <Loader2 className="w-4 h-4 animate-spin text-slate-700" />
+                <Loader2 className="w-4 h-4 animate-spin text-brand-700" />
               ) : (
-                <Save className="w-4 h-4 text-slate-700" />
+                <Save className="w-4 h-4 text-brand-700" />
               )}
               <span>Save Bill (F8)</span>
             </button>
@@ -976,11 +1504,101 @@ const Billing = () => {
 
       </div>
 
+      {/* Quick Add Customer Modal */}
+      {isQuickAddOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-emerald-600" />
+                Quick Add Customer
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsQuickAddOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!quickCustomer.customerName.trim() || !quickCustomer.mobileNumber.trim()) {
+                  toast.error('Customer name and mobile number are required');
+                  return;
+                }
+                quickCustomerMutation.mutate(quickCustomer);
+              }}
+              className="p-5 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Customer Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={quickCustomer.customerName}
+                  onChange={(e) => setQuickCustomer({ ...quickCustomer, customerName: e.target.value })}
+                  placeholder="e.g. Ramesh Kumar"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={quickCustomer.mobileNumber}
+                  onChange={(e) => setQuickCustomer({ ...quickCustomer, mobileNumber: e.target.value })}
+                  placeholder="e.g. 9876543210"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Address / City (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={quickCustomer.address}
+                  onChange={(e) => setQuickCustomer({ ...quickCustomer, address: e.target.value })}
+                  placeholder="e.g. MG Road, Bengaluru"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsQuickAddOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={quickCustomerMutation.isPending}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {quickCustomerMutation.isPending ? 'Saving...' : 'Save & Attach to Bill'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* FOOTER: Keyboard Shortcuts Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-slate-900 text-slate-300 py-2 px-6 shadow-2xl z-40 border-t border-slate-800 flex items-center justify-between text-xs overflow-x-auto whitespace-nowrap">
+      <div className="fixed bottom-0 left-0 right-0 bg-brand-900 text-slate-200 py-2 px-6 shadow-2xl z-40 border-t border-brand-700 flex items-center justify-between text-xs overflow-x-auto whitespace-nowrap">
         <div className="flex items-center gap-4 sm:gap-6 font-medium">
           <div className="flex items-center gap-1.5">
-            <kbd className="px-2 py-0.5 rounded bg-blue-600 text-white font-mono font-bold text-[11px] shadow">F9</kbd>
+            <kbd className="px-2 py-0.5 rounded bg-brand-600 text-white font-mono font-bold text-[11px] shadow">F9</kbd>
             <span>Save & Print</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1002,7 +1620,7 @@ const Billing = () => {
         </div>
 
         <div className="font-mono text-[11px] font-bold text-slate-400 hidden md:block">
-          Uno Tech POS v2.5
+          Fruition Innovix POS v2.5
         </div>
       </div>
     </div>

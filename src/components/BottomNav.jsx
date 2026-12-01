@@ -23,14 +23,14 @@ const BottomNav = ({ onOpenMenu }) => {
             className={({ isActive }) =>
               `flex flex-col items-center justify-center px-2 py-1 rounded-xl min-w-[56px] transition-all duration-200 ${
                 isActive
-                  ? 'text-blue-600 font-bold'
-                  : 'text-slate-500 hover:text-slate-800 font-medium'
+                  ? 'text-brand-600 font-bold'
+                  : 'text-slate-500 hover:text-brand-700 font-medium'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-blue-50 text-blue-600 scale-105' : 'bg-transparent'}`}>
+                <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-brand-50 text-brand-600 scale-105' : 'bg-transparent'}`}>
                   <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.75]'}`} />
                 </div>
                 <span className="text-[10px] tracking-tight mt-0.5">{item.name}</span>
@@ -49,12 +49,12 @@ const BottomNav = ({ onOpenMenu }) => {
           <>
             <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-md transition-all duration-300 -mt-3 border-2 border-white ${
               isActive 
-                ? 'bg-gradient-to-tr from-blue-700 via-blue-600 to-indigo-600 text-white shadow-blue-600/40 scale-105' 
-                : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'
+                ? 'bg-brand-600 text-white shadow-brand-600/30 ring-2 ring-gold-500/40 scale-105' 
+                : 'bg-brand-900 text-white hover:bg-brand-700 shadow-brand-900/20'
             }`}>
               <FileText className="w-5 h-5 stroke-[2.2]" />
             </div>
-            <span className={`text-[10px] font-extrabold tracking-tight mt-0.5 ${isActive ? 'text-blue-600' : 'text-slate-700'}`}>
+            <span className={`text-[10px] font-extrabold tracking-tight mt-0.5 ${isActive ? 'text-brand-600' : 'text-slate-700'}`}>
               Billing
             </span>
           </>
@@ -70,14 +70,14 @@ const BottomNav = ({ onOpenMenu }) => {
             className={({ isActive }) =>
               `flex flex-col items-center justify-center px-2 py-1 rounded-xl min-w-[56px] transition-all duration-200 ${
                 isActive
-                  ? 'text-blue-600 font-bold'
-                  : 'text-slate-500 hover:text-slate-800 font-medium'
+                  ? 'text-brand-600 font-bold'
+                  : 'text-slate-500 hover:text-brand-700 font-medium'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-blue-50 text-blue-600 scale-105' : 'bg-transparent'}`}>
+                <div className={`p-1.5 rounded-xl transition-all duration-200 ${isActive ? 'bg-brand-50 text-brand-600 scale-105' : 'bg-transparent'}`}>
                   <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.75]'}`} />
                 </div>
                 <span className="text-[10px] tracking-tight mt-0.5">{item.name}</span>

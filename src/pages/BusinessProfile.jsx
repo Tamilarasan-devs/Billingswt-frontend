@@ -6,23 +6,69 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { 
   Building2, Store, MapPin, Phone, Mail, Globe, ShieldCheck, 
   FileText, Printer, Save, Loader2, Sparkles, CheckCircle2, DollarSign,
-  Receipt, Barcode as BarcodeIcon
+  Receipt, Barcode as BarcodeIcon, Percent, AlertCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import JsBarcode from 'jsbarcode';
 import { getBusinessProfile, updateBusinessProfile } from '../services/businessService';
 
+export const INDIAN_STATES = [
+  { code: '01', name: 'Jammu and Kashmir' },
+  { code: '02', name: 'Himachal Pradesh' },
+  { code: '03', name: 'Punjab' },
+  { code: '04', name: 'Chandigarh' },
+  { code: '05', name: 'Uttarakhand' },
+  { code: '06', name: 'Haryana' },
+  { code: '07', name: 'Delhi' },
+  { code: '08', name: 'Rajasthan' },
+  { code: '09', name: 'Uttar Pradesh' },
+  { code: '10', name: 'Bihar' },
+  { code: '11', name: 'Sikkim' },
+  { code: '12', name: 'Arunachal Pradesh' },
+  { code: '13', name: 'Nagaland' },
+  { code: '14', name: 'Manipur' },
+  { code: '15', name: 'Mizoram' },
+  { code: '16', name: 'Tripura' },
+  { code: '17', name: 'Meghalaya' },
+  { code: '18', name: 'Assam' },
+  { code: '19', name: 'West Bengal' },
+  { code: '20', name: 'Jharkhand' },
+  { code: '21', name: 'Odisha' },
+  { code: '22', name: 'Chhattisgarh' },
+  { code: '23', name: 'Madhya Pradesh' },
+  { code: '24', name: 'Gujarat' },
+  { code: '26', name: 'Dadra and Nagar Haveli and Daman and Diu' },
+  { code: '27', name: 'Maharashtra' },
+  { code: '29', name: 'Karnataka' },
+  { code: '30', name: 'Goa' },
+  { code: '31', name: 'Lakshadweep' },
+  { code: '32', name: 'Kerala' },
+  { code: '33', name: 'Tamil Nadu' },
+  { code: '34', name: 'Puducherry' },
+  { code: '35', name: 'Andaman and Nicobar Islands' },
+  { code: '36', name: 'Telangana' },
+  { code: '37', name: 'Andhra Pradesh' },
+  { code: '38', name: 'Ladakh' },
+  { code: '97', name: 'Other Territory' }
+];
+
 const profileSchema = z.object({
   businessName: z.string().min(2, 'Business name must be at least 2 characters'),
-  tagline: z.string().optional(),
+  tagline: z.string().optional().nullable(),
   address: z.string().min(5, 'Address is required for valid invoicing'),
   phone: z.string().min(5, 'Contact number is required'),
   email: z.string().email('Please enter a valid email address').optional().or(z.literal('')),
-  gstin: z.string().optional(),
-  website: z.string().optional(),
+  gstin: z.string().optional().nullable(),
+  isGstEnabled: z.boolean().default(false),
+  gstRegistrationType: z.enum(['REGULAR', 'COMPOSITION', 'UNREGISTERED']).default('UNREGISTERED'),
+  state: z.string().default('Karnataka'),
+  stateCode: z.string().default('29'),
+  gstInvoicePrefix: z.string().default('GST'),
+  defaultTaxRate: z.number().min(0).default(0),
+  website: z.string().optional().nullable(),
   currency: z.string().default('₹'),
-  termsAndConditions: z.string().optional(),
-  footerMessage: z.string().optional(),
+  termsAndConditions: z.string().optional().nullable(),
+  footerMessage: z.string().optional().nullable(),
 });
 
 const PreviewBarcode = ({ value }) => {
@@ -50,7 +96,7 @@ const PreviewBarcode = ({ value }) => {
 const BusinessProfile = () => {
   const queryClient = useQueryClient();
 
-  const { register, handleSubmit, reset, watch, formState: { errors, isDirty } } = useForm({
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors, isDirty } } = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       businessName: '',
@@ -59,12 +105,22 @@ const BusinessProfile = () => {
       phone: '',
       email: '',
       gstin: '',
+      isGstEnabled: false,
+      gstRegistrationType: 'UNREGISTERED',
+      state: 'Karnataka',
+      stateCode: '29',
+      gstInvoicePrefix: 'GST',
+      defaultTaxRate: 0,
       website: '',
       currency: '₹',
       termsAndConditions: '',
       footerMessage: '',
     }
   });
+
+  const isGstEnabled = watch('isGstEnabled');
+  const watchedGstin = watch('gstin');
+  const watchedState = watch('state');
 
   // Query profile
   const { data, isLoading, isError } = useQuery({
@@ -74,22 +130,47 @@ const BusinessProfile = () => {
 
   useEffect(() => {
     if (data?.data) {
-      reset(data.data);
+      const p = data.data;
+      reset({
+        ...p,
+        isGstEnabled: Boolean(p.isGstEnabled),
+        defaultTaxRate: parseFloat(p.defaultTaxRate || 0)
+      });
     }
   }, [data, reset]);
+
+  // Auto-detect state code from GSTIN
+  useEffect(() => {
+    if (watchedGstin && watchedGstin.length >= 2) {
+      const prefix = watchedGstin.slice(0, 2);
+      const match = INDIAN_STATES.find(s => s.code === prefix);
+      if (match) {
+        setValue('stateCode', match.code);
+        setValue('state', match.name);
+      }
+    }
+  }, [watchedGstin, setValue]);
+
+  // Update state code when state dropdown changes
+  const handleStateChange = (e) => {
+    const selectedStateName = e.target.value;
+    setValue('state', selectedStateName);
+    const match = INDIAN_STATES.find(s => s.name === selectedStateName);
+    if (match) {
+      setValue('stateCode', match.code);
+    }
+  };
 
   // Mutation
   const mutation = useMutation({
     mutationFn: updateBusinessProfile,
     onSuccess: (responseData) => {
       queryClient.invalidateQueries({ queryKey: ['business-profile'] });
-      if (responseData?.data) {
-        reset(responseData.data);
-      }
-      toast.success('Business identity & POS billing configuration saved successfully!');
+      toast.success('Business and GST Profile updated successfully!');
+      reset(responseData.data);
     },
     onError: (err) => {
-      toast.error(err?.response?.data?.message || 'Failed to save business profile settings');
+      toast.error(err.response?.data?.message || 'Failed to update settings');
     }
   });
 
@@ -97,72 +178,63 @@ const BusinessProfile = () => {
     mutation.mutate(formData);
   };
 
-  // Live watch fields for reactive print preview
   const watchedValues = watch();
 
-  return (
-    <div className="space-y-8 animate-fade-in pb-16">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200/80 pb-5">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/20">
-            <Building2 className="w-6 h-6 stroke-[2.2]" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">Business Profile & POS Identity</h1>
-              <span className="bg-blue-50 text-blue-700 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border border-blue-200/60 uppercase">
-                Active Tenant
-              </span>
-            </div>
-            <p className="text-slate-500 text-sm mt-0.5">
-              Customize your enterprise branding, tax IDs, and legal disclaimers displayed on all receipts and labels.
-            </p>
-          </div>
-        </div>
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-brand-600" />
+      </div>
+    );
+  }
 
-        <button
-          onClick={handleSubmit(onSubmit)}
-          disabled={mutation.isPending}
-          className="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-extrabold rounded-xl text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
-        >
-          {mutation.isPending ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-              <span>Saving Profile...</span>
-            </>
-          ) : (
-            <>
-              <Save className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
-              <span>Save Business Settings</span>
-            </>
-          )}
-        </button>
+  if (isError) {
+    return (
+      <div className="p-4 bg-rose-50 text-rose-700 rounded-xl text-sm font-medium">
+        Failed to load business profile. Please reload.
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+            <Store className="w-7 h-7 text-brand-600" />
+            <span>Business Profile & Settings</span>
+          </h1>
+          <p className="text-slate-500 text-xs mt-0.5">
+            Configure your registered business details, Indian GST settings, and invoice branding.
+          </p>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Input Forms (7 Cols) */}
-          <div className="lg:col-span-7 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Form Container (8 Cols) */}
+        <div className="lg:col-span-8 space-y-6">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             
-            {/* Card 1: Enterprise Identity & Branding */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-5">
-              <div className="flex items-center gap-2.5 text-slate-900 font-extrabold text-base border-b border-slate-100 pb-3.5">
-                <Store className="w-5 h-5 text-blue-600" />
+            {/* Card 1: Business Identity */}
+            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+              <div className="flex items-center gap-2 text-slate-900 font-extrabold text-base border-b border-slate-100 pb-3">
+                <Store className="w-5 h-5 text-brand-600" />
                 <span>Store Identity & Legal Entity</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Business / Store Name <span className="text-rose-500">*</span>
+                    Business / Store Name *
                   </label>
                   <input
                     {...register('businessName')}
                     type="text"
-                    placeholder="Enter your Business / Store Name"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                    placeholder="Enter store name"
+                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600 transition-colors"
                   />
-                  {errors.businessName && <p className="mt-1 text-xs text-rose-500 font-medium">{errors.businessName.message}</p>}
+                  {errors.businessName && <p className="mt-1 text-xs text-rose-500">{errors.businessName.message}</p>}
                 </div>
 
                 <div className="sm:col-span-2">
@@ -172,134 +244,197 @@ const BusinessProfile = () => {
                   <input
                     {...register('tagline')}
                     type="text"
-                    placeholder="e.g. Exclusive Wedding Silks & Designer Wear"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                    placeholder="e.g. Exclusive Fabrics & Designer Silks"
+                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>GSTIN / Tax Registration No.</span>
-                  </label>
-                  <input
-                    {...register('gstin')}
-                    type="text"
-                    placeholder="e.g. 33AABCU9603R1ZM"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase font-extrabold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center gap-1">
-                    <DollarSign className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Currency Symbol</span>
-                  </label>
-                  <input
-                    {...register('currency')}
-                    type="text"
-                    placeholder="₹"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-black text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Card 2: Contact Information & Location */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-5">
-              <div className="flex items-center gap-2.5 text-slate-900 font-extrabold text-base border-b border-slate-100 pb-3.5">
-                <MapPin className="w-5 h-5 text-emerald-600" />
-                <span>Showroom Headquarters & Contact</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Official Business Address <span className="text-rose-500">*</span>
+                    Address *
                   </label>
-                  <input
+                  <textarea
+                    rows="2"
                     {...register('address')}
-                    type="text"
-                    placeholder="e.g. 123 Main Bazaar Road, Fashion District, Tamil Nadu"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                    placeholder="Full business address for invoicing"
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                   />
-                  {errors.address && <p className="mt-1 text-xs text-rose-500 font-medium">{errors.address.message}</p>}
+                  {errors.address && <p className="mt-1 text-xs text-rose-500">{errors.address.message}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center gap-1">
-                    <Phone className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Support Line / Mobile <span className="text-rose-500">*</span></span>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Phone / Support Contact *
                   </label>
                   <input
                     {...register('phone')}
                     type="text"
-                    placeholder="e.g. +91 98765 43210"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                    placeholder="+91 9876543210"
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                   />
-                  {errors.phone && <p className="mt-1 text-xs text-rose-500 font-medium">{errors.phone.message}</p>}
+                  {errors.phone && <p className="mt-1 text-xs text-rose-500">{errors.phone.message}</p>}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center gap-1">
-                    <Mail className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Official Email</span>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Email Address
                   </label>
                   <input
                     {...register('email')}
                     type="email"
-                    placeholder="e.g. support@techbruce.com"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
-                  />
-                  {errors.email && <p className="mt-1 text-xs text-rose-500 font-medium">{errors.email.message}</p>}
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center gap-1">
-                    <Globe className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Website / Instagram Handle</span>
-                  </label>
-                  <input
-                    {...register('website')}
-                    type="text"
-                    placeholder="e.g. www.techbruce.com or @techbrucetextiles"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                    placeholder="contact@store.com"
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Card 3: Billing Receipt Disclaimers & Notes */}
+            {/* Card 2: GST & Tax Configuration (PHASE 3 ENHANCEMENT) */}
             <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-5">
-              <div className="flex items-center gap-2.5 text-slate-900 font-extrabold text-base border-b border-slate-100 pb-3.5">
-                <Receipt className="w-5 h-5 text-indigo-600" />
-                <span>POS Receipt Footers & Store Policy</span>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2 text-slate-900 font-extrabold text-base">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                  <span>GST & Tax Compliance</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="isGstEnabled"
+                    {...register('isGstEnabled')}
+                    className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300"
+                  />
+                  <label htmlFor="isGstEnabled" className="text-xs font-bold text-slate-800 cursor-pointer">
+                    Enable GST Billing
+                  </label>
+                </div>
               </div>
 
-              <div className="space-y-4">
+              {isGstEnabled && (
+                <div className="p-3 bg-brand-50/70 border border-brand-200 rounded-2xl text-xs text-brand-900 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-brand-600 mt-0.5 shrink-0" />
+                  <span>
+                    GST Billing is active. Statutory Tax Invoices with CGST/SGST/IGST breakdown and HSN codes will be generated.
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Thank You / Farewell Banner (Footer)
+                    GST Registration Type
+                  </label>
+                  <select
+                    {...register('gstRegistrationType')}
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  >
+                    <option value="UNREGISTERED">Unregistered / Non-GST (Normal Billing)</option>
+                    <option value="REGULAR">Regular Taxable Dealer (Tax Invoices)</option>
+                    <option value="COMPOSITION">Composition Dealer (Bill of Supply)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    GSTIN (15-digit GST Number)
                   </label>
                   <input
-                    {...register('footerMessage')}
+                    {...register('gstin')}
                     type="text"
-                    placeholder="e.g. *** THANK YOU! VISIT AGAIN ***"
-                    className="block w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-extrabold text-slate-900 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+                    maxLength={15}
+                    placeholder="e.g. 29AABCU9603R1ZM"
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  />
+                  {errors.gstin && <p className="mt-1 text-xs text-rose-500">{errors.gstin.message}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Home State (Seller State)
+                  </label>
+                  <select
+                    value={watchedState}
+                    onChange={handleStateChange}
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  >
+                    {INDIAN_STATES.map((s) => (
+                      <option key={s.code} value={s.name}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    GST State Code
+                  </label>
+                  <input
+                    {...register('stateCode')}
+                    readOnly
+                    type="text"
+                    className="block w-full px-4 py-2 bg-slate-100 border border-slate-200 rounded-xl font-mono font-bold text-slate-700 text-sm cursor-not-allowed"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Return Policy / Terms & Conditions
+                    GST Invoice Prefix
                   </label>
-                  <textarea
-                    {...register('termsAndConditions')}
-                    rows={3}
-                    placeholder="e.g. Goods once sold cannot be exchanged without original receipt & garment tags."
-                    className="block w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors leading-relaxed"
+                  <input
+                    {...register('gstInvoicePrefix')}
+                    type="text"
+                    placeholder="e.g. GST"
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Default GST Rate (%)
+                  </label>
+                  <select
+                    {...register('defaultTaxRate', { valueAsNumber: true })}
+                    className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  >
+                    <option value={0}>0% (Exempt)</option>
+                    <option value={5}>5% (Garments / Fabrics &lt; ₹1,000)</option>
+                    <option value={12}>12% (Garments / Fabrics &gt; ₹1,000)</option>
+                    <option value={18}>18% (Standard Goods / Services)</option>
+                    <option value={28}>28% (Luxury items)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Terms & Footer Notes */}
+            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+              <div className="flex items-center gap-2 text-slate-900 font-extrabold text-base border-b border-slate-100 pb-3">
+                <FileText className="w-5 h-5 text-brand-600" />
+                <span>Invoice Disclaimers & Statutory Footer</span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                  Terms & Conditions
+                </label>
+                <textarea
+                  rows="2"
+                  {...register('termsAndConditions')}
+                  placeholder="e.g. Goods once sold cannot be returned. All disputes subject to local jurisdiction."
+                  className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                  Footer Message
+                </label>
+                <input
+                  type="text"
+                  {...register('footerMessage')}
+                  placeholder="e.g. Thank you for shopping with us! Visit again."
+                  className="block w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                />
               </div>
             </div>
 
@@ -307,109 +442,57 @@ const BusinessProfile = () => {
               <button
                 type="submit"
                 disabled={mutation.isPending}
-                className="w-full sm:w-auto px-8 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl text-base transition-all shadow-lg hover:shadow-blue-600/30 flex items-center justify-center gap-2"
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-bold shadow-md shadow-brand-600/20 active:scale-95 disabled:opacity-50 transition-all"
               >
-                {mutation.isPending ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <Save className="w-5 h-5" />
-                )}
-                <span>Save All Business Configuration</span>
+                <Save className="w-4 h-4" />
+                {mutation.isPending ? 'Saving Settings...' : 'Save Business Settings'}
               </button>
             </div>
-          </div>
+          </form>
+        </div>
 
-          {/* Right Column: Live Interactive POS Previews (5 Cols) */}
-          <div className="lg:col-span-5 space-y-6 sticky top-6">
-            {/* Live Thermal Receipt Preview */}
-            <div className="bg-slate-900 text-slate-100 p-6 rounded-3xl border border-slate-800 shadow-2xl relative overflow-hidden">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-5">
-                <div className="flex items-center gap-2 text-emerald-400 font-black text-xs uppercase tracking-wider">
-                  <Printer className="w-4 h-4 animate-pulse" />
-                  <span>Live POS thermal receipt Preview</span>
-                </div>
-                <span className="text-[10px] bg-slate-800 text-slate-300 font-bold px-2 py-0.5 rounded">4-INCH BILL</span>
-              </div>
-
-              <div className="bg-white text-slate-950 p-5 rounded-sm border border-slate-300 font-mono text-xs leading-relaxed shadow-lg max-w-[360px] mx-auto">
-                {/* Header preview */}
-                <div className="text-center pb-3 border-b-2 border-dashed border-slate-800">
-                  <h3 className="text-base font-black uppercase tracking-tight text-slate-950 leading-tight">
-                    {watchedValues.businessName || 'Your Store Name'}
-                  </h3>
-                  {watchedValues.tagline && (
-                    <p className="text-[11px] font-semibold text-slate-800 mt-0.5">{watchedValues.tagline}</p>
-                  )}
-                  {watchedValues.address && (
-                    <p className="text-[10px] text-slate-700 font-medium mt-1 leading-normal px-2">
-                      {watchedValues.address}
-                    </p>
-                  )}
-                  <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 text-[10px] font-bold text-slate-800">
-                    {watchedValues.phone && <span>Ph: {watchedValues.phone}</span>}
-                    {watchedValues.gstin && <span>GSTIN: {watchedValues.gstin}</span>}
-                  </div>
-                  <p className="text-xs font-black mt-2 bg-slate-100 py-0.5 rounded px-2 inline-block">INV: INV-8921-DEMO</p>
-                </div>
-
-                {/* Sample items line */}
-                <div className="py-2.5 border-b-2 border-dashed border-slate-800 text-[11px]">
-                  <div className="flex justify-between font-bold text-slate-500 mb-1 text-[10px]">
-                    <span>ITEM (DEMO PREVIEW)</span>
-                    <span>AMOUNT</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-slate-900">
-                    <span>1. Kanjivaram Silk Saree (1 Pcs)</span>
-                    <span className="font-mono">{watchedValues.currency || '₹'}14,500.00</span>
-                  </div>
-                </div>
-
-                {/* Totals sample */}
-                <div className="py-2 border-b-2 border-dashed border-slate-800 flex justify-between items-center font-black text-sm text-slate-950">
-                  <span className="uppercase">NET TOTAL:</span>
-                  <span className="font-mono text-base font-black">{watchedValues.currency || '₹'}14,500.00</span>
-                </div>
-
-                {/* Footer Disclaimers Preview */}
-                <div className="pt-3 text-center space-y-1.5 text-slate-800">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-950">
-                    {watchedValues.footerMessage || '*** THANK YOU! VISIT AGAIN ***'}
-                  </p>
-                  <p className="text-[10px] text-slate-600 leading-tight italic">
-                    {watchedValues.termsAndConditions || 'Goods once sold cannot be exchanged without receipt.'}
-                  </p>
-                  <div className="pt-2">
-                    <PreviewBarcode value="INV8921DEMO" />
-                  </div>
-                </div>
-              </div>
+        {/* Live Preview Column (4 Cols) */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="bg-brand-900 text-white p-5 rounded-3xl shadow-xl space-y-4 border border-brand-700">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-200">Invoice Header Preview</span>
+              {isGstEnabled ? (
+                <span className="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                  GST Enabled
+                </span>
+              ) : (
+                <span className="text-[10px] font-extrabold bg-white/10 text-brand-100 px-2 py-0.5 rounded-full">
+                  Non-GST
+                </span>
+              )}
             </div>
 
-            {/* Live Barcode Sticker Studio Preview */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
-              <div className="text-xs font-black text-slate-500 uppercase tracking-wider mb-4 flex items-center gap-1.5">
-                <BarcodeIcon className="w-4 h-4 text-emerald-600" />
-                <span>Garment Barcode Sticker Preview</span>
-              </div>
+            <div>
+              <h3 className="text-lg font-black text-white">{watchedValues.businessName || 'Business Name'}</h3>
+              <p className="text-xs text-brand-200 italic mt-0.5">{watchedValues.tagline || 'Store Tagline'}</p>
+              <p className="text-xs text-slate-200 mt-2">{watchedValues.address || 'Business Address'}</p>
+              <p className="text-xs text-brand-200 mt-1">Phone: {watchedValues.phone || '9999999999'}</p>
+            </div>
 
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col items-center justify-center max-w-[240px] mx-auto shadow-inner text-center font-mono text-slate-950">
-                <div className="text-[11px] font-black uppercase tracking-wider text-center text-slate-950 truncate max-w-full px-1">
-                  {watchedValues.businessName || 'YOUR STORE NAME'}
-                </div>
-                <div className="text-[10px] font-bold text-center my-0.5 text-slate-800 font-sans">
-                  Silk Wedding Saree (XL)
-                </div>
-                <div className="w-full my-1 flex justify-center bg-white p-2 rounded border border-slate-100 shadow-xs">
-                  <PreviewBarcode value="890123456789" />
-                </div>
-                <div className="flex justify-between items-center w-full text-[10px] font-black px-1 pt-1 border-t border-slate-200 mt-1">
-                  <span className="text-[10px]">SKU: PRD-101</span>
-                  <span className="font-extrabold text-[11px] text-emerald-800">MRP: {watchedValues.currency || '₹'}1,250.00</span>
-                </div>
-              </div>
+            <div className="pt-2 border-t border-white/10 space-y-1 text-xs">
+              {watchedValues.gstin && (
+                <p>
+                  <span className="text-brand-200 font-bold">GSTIN: </span>
+                  <span className="font-mono text-emerald-300 font-bold">{watchedValues.gstin}</span>
+                </p>
+              )}
+              <p>
+                <span className="text-brand-200 font-bold">State: </span>
+                <span className="text-white">{watchedValues.state} ({watchedValues.stateCode})</span>
+              </p>
+              <p>
+                <span className="text-brand-200 font-bold">GST Invoice Prefix: </span>
+                <span className="font-mono text-gold-200 font-bold">{watchedValues.gstInvoicePrefix}-261130-0001</span>
+              </p>
             </div>
           </div>
-        </form>
+        </div>
+      </div>
     </div>
   );
 };

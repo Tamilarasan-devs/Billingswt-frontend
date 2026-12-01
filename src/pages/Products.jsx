@@ -7,16 +7,17 @@ import { getProducts, updateProduct, deleteProduct } from '../services/productSe
 import ConfirmDialog from '../components/ConfirmDialog';
 
 // Stock status thresholds, kept in one place so the gauge and badges never disagree
-const stockStatus = (qty) => {
-  if (qty > 10) return { level: 'healthy', label: 'In stock', bars: 3, text: 'text-emerald-700', bg: 'bg-emerald-50', ring: 'ring-emerald-600/20', dot: 'bg-emerald-500', stripe: 'bg-emerald-500' };
+const stockStatus = (qty, minStock = 5) => {
+  const threshold = parseFloat(minStock || 5);
+  if (qty > threshold) return { level: 'healthy', label: 'In stock', bars: 3, text: 'text-emerald-700', bg: 'bg-emerald-50', ring: 'ring-emerald-600/20', dot: 'bg-emerald-500', stripe: 'bg-emerald-500' };
   if (qty > 0) return { level: 'low', label: 'Low stock', bars: 2, text: 'text-amber-700', bg: 'bg-amber-50', ring: 'ring-amber-600/20', dot: 'bg-amber-500', stripe: 'bg-amber-500' };
   return { level: 'out', label: 'Out of stock', bars: 1, text: 'text-rose-700', bg: 'bg-rose-50', ring: 'ring-rose-600/20', dot: 'bg-rose-500', stripe: 'bg-rose-500' };
 };
 
 // Signature element: a compact three-bar gauge instead of a plain colored pill.
 // Reads like a warehouse shelf-tag indicator — quick to scan across a whole table.
-const StockGauge = ({ quantity }) => {
-  const s = stockStatus(quantity);
+const StockGauge = ({ quantity, minStock = 5 }) => {
+  const s = stockStatus(quantity, minStock);
   return (
     <div className="inline-flex items-center gap-2.5">
       <div className="flex items-end gap-[3px]" aria-hidden="true">
@@ -253,7 +254,7 @@ const Products = () => {
                         ₹{parseFloat(product.sellingPrice).toLocaleString()}
                       </td>
                       <td className="px-6 py-4">
-                        <StockGauge quantity={product.stockQuantity} />
+                        <StockGauge quantity={product.stockQuantity} minStock={product.minimumStockLevel} />
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -282,7 +283,7 @@ const Products = () => {
             {/* Grid / Mobile View */}
             <div className={`${viewMode === 'grid' ? 'block' : 'block md:hidden'} p-4 md:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6 bg-slate-50/30`}>
               {products.map((product) => {
-                const s = stockStatus(product.stockQuantity);
+                const s = stockStatus(product.stockQuantity, product.minimumStockLevel);
                 return (
                   <div
                     key={product.id}
@@ -339,7 +340,7 @@ const Products = () => {
                       </div>
                       <div className="text-right">
                         <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wide mb-1">Inventory</p>
-                        <StockGauge quantity={product.stockQuantity} />
+                        <StockGauge quantity={product.stockQuantity} minStock={product.minimumStockLevel} />
                       </div>
                     </div>
                   </div>

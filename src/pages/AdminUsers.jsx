@@ -43,20 +43,20 @@ const AdminUsers = () => {
   return (
     <div className="space-y-8 animate-fade-in">
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-teal-900 to-slate-900 rounded-2xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden border border-teal-500/20">
-        <div className="absolute -top-12 -right-12 w-64 h-64 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
+      <div className="bg-brand-900 rounded-2xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden border border-gold-500/30">
+        <div className="absolute -top-12 -right-12 w-64 h-64 rounded-full bg-brand-500/20 blur-3xl pointer-events-none" />
         <div className="flex items-center gap-3 mb-2">
-          <div className="p-2.5 bg-teal-500/20 backdrop-blur-md rounded-xl border border-teal-400/30 text-teal-300">
+          <div className="p-2.5 bg-white/10 backdrop-blur-md rounded-xl border border-gold-500/30 text-gold-200">
             <Users className="w-6 h-6" />
           </div>
-          <span className="text-xs font-bold tracking-widest uppercase px-3 py-1 bg-teal-500/20 text-teal-300 rounded-full border border-teal-400/30">
+          <span className="text-xs font-bold tracking-widest uppercase px-3 py-1 bg-gold-500/20 text-gold-200 rounded-full border border-gold-500/30">
             Client Directory
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
           Registered Platform Accounts
         </h1>
-        <p className="text-slate-300 text-sm max-w-2xl mt-2">
+        <p className="text-brand-100/80 text-sm max-w-2xl mt-2">
           Oversee all registered business accounts, inspect shop branding profiles, and verify active SaaS subscription tiers and expiration timelines.
         </p>
       </div>
@@ -64,7 +64,7 @@ const AdminUsers = () => {
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-4 bg-blue-50 rounded-2xl text-blue-600 font-bold">
+          <div className="p-4 bg-brand-50 rounded-2xl text-brand-600 font-bold">
             <Users className="w-6 h-6" />
           </div>
           <div>
@@ -84,7 +84,7 @@ const AdminUsers = () => {
         </div>
 
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="p-4 bg-purple-50 rounded-2xl text-purple-600 font-bold">
+          <div className="p-4 bg-gold-50 rounded-2xl text-gold-600 font-bold">
             <Award className="w-6 h-6" />
           </div>
           <div>
@@ -106,7 +106,7 @@ const AdminUsers = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search clients by name, email, or shop title..."
-              className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
+              className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600 transition-colors"
             />
           </div>
 
@@ -117,7 +117,7 @@ const AdminUsers = () => {
                 aria-label="Table view"
                 aria-pressed={viewMode === 'table'}
                 className={`p-2 rounded-lg transition-all duration-200 ${
-                  viewMode === 'table' ? 'bg-white shadow-sm text-teal-700 font-bold' : 'text-slate-500 hover:text-slate-700'
+                  viewMode === 'table' ? 'bg-white shadow-sm text-brand-700 font-bold' : 'text-slate-500 hover:text-slate-700'
                 }`}
                 title="Table view"
               >
@@ -128,7 +128,7 @@ const AdminUsers = () => {
                 aria-label="Card view"
                 aria-pressed={viewMode === 'card'}
                 className={`p-2 rounded-lg transition-all duration-200 ${
-                  viewMode === 'card' ? 'bg-white shadow-sm text-teal-700 font-bold' : 'text-slate-500 hover:text-slate-700'
+                  viewMode === 'card' ? 'bg-white shadow-sm text-brand-700 font-bold' : 'text-slate-500 hover:text-slate-700'
                 }`}
                 title="Card view"
               >
@@ -149,7 +149,7 @@ const AdminUsers = () => {
 
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mb-3" />
+            <RefreshCw className="w-8 h-8 text-brand-600 animate-spin mb-3" />
             <p className="text-sm font-medium text-slate-500">Loading subscriber profiles...</p>
           </div>
         ) : filteredUsers.length === 0 ? (
@@ -180,7 +180,7 @@ const AdminUsers = () => {
                     <td className="py-4">
                       <div className="flex items-center gap-3">
                         <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
-                          user.role === 'SUPER_ADMIN' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'
+                          user.role === 'SUPER_ADMIN' ? 'bg-brand-100 text-brand-700' : 'bg-slate-100 text-slate-700'
                         }`}>
                           {user.fullName ? user.fullName.slice(0, 2).toUpperCase() : 'US'}
                         </div>
@@ -188,7 +188,7 @@ const AdminUsers = () => {
                           <div className="flex items-center gap-1.5">
                             <span className="font-bold text-slate-900">{user.fullName}</span>
                             {user.role === 'SUPER_ADMIN' && (
-                              <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded bg-gold-50 text-gold-700 border border-gold-200">
                                 Super Admin
                               </span>
                             )}
@@ -210,7 +210,7 @@ const AdminUsers = () => {
                       {user.businessProfile ? (
                         <div>
                           <p className="font-bold text-slate-800 flex items-center gap-1.5">
-                            <Store className="w-4 h-4 text-teal-600 flex-shrink-0" />
+                            <Store className="w-4 h-4 text-brand-600 flex-shrink-0" />
                             {user.businessProfile.businessName}
                           </p>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -229,7 +229,7 @@ const AdminUsers = () => {
                     <td className="py-4">
                       {user.license ? (
                         <div>
-                          <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-blue-50 text-blue-700 border border-blue-200 inline-block">
+                          <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-brand-50 text-brand-700 border border-brand-200 inline-block">
                             {user.license.plan} Plan
                           </span>
                           <p className="text-[11px] font-mono font-semibold text-slate-500 mt-1">{user.license.key}</p>
@@ -305,7 +305,7 @@ const AdminUsers = () => {
                     <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
-                          user.role === 'SUPER_ADMIN' ? 'bg-indigo-100 text-indigo-700 border border-indigo-200/50' : 'bg-slate-100 text-slate-700 border border-slate-200/50'
+                          user.role === 'SUPER_ADMIN' ? 'bg-brand-100 text-brand-700 border border-brand-200/50' : 'bg-slate-100 text-slate-700 border border-slate-200/50'
                         }`}>
                           {user.fullName ? user.fullName.slice(0, 2).toUpperCase() : 'US'}
                         </div>
@@ -313,7 +313,7 @@ const AdminUsers = () => {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-extrabold text-slate-900 text-base truncate">{user.fullName}</span>
                             {user.role === 'SUPER_ADMIN' && (
-                              <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                              <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded bg-gold-50 text-gold-700 border border-gold-200 shrink-0">
                                 Super Admin
                               </span>
                             )}
@@ -338,7 +338,7 @@ const AdminUsers = () => {
                     <div className="space-y-3 mb-5">
                       <div className="bg-slate-50/80 rounded-xl p-3.5 border border-slate-100/80">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
-                          <Store className="w-3.5 h-3.5 text-teal-600" /> Business / Store
+                          <Store className="w-3.5 h-3.5 text-brand-600" /> Business / Store
                         </p>
                         {user.businessProfile ? (
                           <div>
@@ -363,7 +363,7 @@ const AdminUsers = () => {
                           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Plan</p>
                           {user.license ? (
                             <div>
-                              <span className="px-2 py-0.5 text-xs font-extrabold rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 inline-block">
+                              <span className="px-2 py-0.5 text-xs font-extrabold rounded-md bg-brand-50 text-brand-700 border border-brand-200/80 inline-block">
                                 {user.license.plan} Plan
                               </span>
                               <p className="text-[10px] font-mono text-slate-500 truncate mt-1" title={user.license.key}>
@@ -418,7 +418,7 @@ const AdminUsers = () => {
                     </span>
                     <Link
                       to="/admin/licenses"
-                      className="px-3 py-1.5 bg-slate-100 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 border border-transparent text-slate-700 font-bold rounded-lg inline-flex items-center gap-1 transition-all"
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 border border-transparent text-slate-700 font-bold rounded-lg inline-flex items-center gap-1 transition-all"
                       title="Go to License Manager"
                     >
                       <span>Manage License</span>

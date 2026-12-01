@@ -253,7 +253,7 @@ const BarcodeGenerator = () => {
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(6.3);
         pdf.setTextColor(15, 15, 15);
-        pdf.text(truncateForWidth(pdf, `SKU: ${product.productCode}`, w / 2 - padX), x + padX, footerY);
+        pdf.text(truncateForWidth(pdf, `SKU: ${product.sku || product.productCode}`, w / 2 - padX), x + padX, footerY);
         pdf.text(`MRP: ${pdfCurrency}${priceOf(product)}`, x + w - padX, footerY, { align: 'right' });
       };
 
@@ -299,7 +299,7 @@ const BarcodeGenerator = () => {
       {/* Top Title & Summary Bar */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-200/80 pb-5">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
+          <div className="w-10 h-10 shrink-0 rounded-2xl bg-brand-600 text-white flex items-center justify-center shadow-md shadow-brand-600/20">
             <BarcodeIcon className="w-6 h-6 stroke-[2.2]" />
           </div>
           <div>
